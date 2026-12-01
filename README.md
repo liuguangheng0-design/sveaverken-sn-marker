@@ -4,7 +4,7 @@
 
 ## 推荐安装地址（国内可直连）
 
-https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@latest/sveaverken-sn-marker.user.js
+https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@3dc3cca/sveaverken-sn-marker.user.js
 
 ## GitHub Pages 备用
 
@@ -29,4 +29,4 @@ https://liuguangheng0-design.github.io/sveaverken-sn-marker/sveaverken-sn-marker
 3. 更新 `update.html` 中的版本号和更新说明。
 4. 以相同文件名上传覆盖 `sveaverken-sn-marker.user.js`。
 
-jsDelivr 的 `@latest` 地址可能有数小时缓存，新版本发布后不会立即同步，但后续会自动生效。
+安装按钮使用当前版本的固定提交地址，可立即获取对应版本；脚本内部的自动更新地址使用 `@latest` 通道，可能缓存数小时，但后续会自动生效。
