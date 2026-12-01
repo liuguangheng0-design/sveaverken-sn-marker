@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         斯维垦设备 SN 访问标记
 // @namespace    https://sveaverken-sn-marker.local/
-// @version      1.0.87
+// @version      1.0.88
 // @updateURL    https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@latest/sveaverken-sn-marker.user.js
 // @downloadURL  https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@latest/sveaverken-sn-marker.user.js
 // @homepageURL  https://github.com/liuguangheng0-design/sveaverken-sn-marker
@@ -22,7 +22,7 @@
 (() => {
   'use strict';
 
-  const SCRIPT_VERSION = '1.0.87';
+  const SCRIPT_VERSION = '1.0.88';
 
   // ===== 功能开关 =====
   // true = 开启，false = 关闭。修改后保存脚本并刷新斯维垦页面即可生效。
@@ -5143,9 +5143,26 @@
     };
   }
 
-  function createAlarmRecordActions(row) {
+  function isAlarmRecordRecoveryRecord(record) {
+    const recordType = normalizeSummaryText(record && record.recordType).toLocaleLowerCase();
+    if (!recordType) return false;
+    return recordType.includes('设备异常恢复') ||
+      /\b(?:device|equipment)\s+(?:alarm|fault|exception|abnormality)\s+(?:recovered|recovery|restored|cleared)\b/i.test(recordType) ||
+      /\b(?:alarm|fault|exception)\s+(?:recovered|recovery|restored|cleared)\b/i.test(recordType);
+  }
+
+  function alarmRecordActionSignature(row, record = parseAlarmRecordRow(row)) {
+    return [
+      FEATURE_FLAGS.videoPreview ? 'video' : '',
+      FEATURE_FLAGS.portAlarmCopy ? 'port' : '',
+      isAlarmRecordRecoveryRecord(record) ? 'recovery' : 'alarm'
+    ].filter(Boolean).join('|');
+  }
+
+  function createAlarmRecordActions(row, record = parseAlarmRecordRow(row)) {
     const actions = document.createElement('span');
     actions.className = ALARM_RECORD_ACTIONS_CLASS;
+    if (isAlarmRecordRecoveryRecord(record)) return actions;
 
     if (FEATURE_FLAGS.videoPreview) {
       const button = document.createElement('button');
@@ -5204,17 +5221,16 @@
     cell.setAttribute('colid', 'sveav_alarm_operation_col');
     const content = document.createElement('div');
     content.className = 'vxe-cell';
-    content.dataset.sveavActionSignature = [
-      FEATURE_FLAGS.videoPreview ? 'video' : '',
-      FEATURE_FLAGS.portAlarmCopy ? 'port' : ''
-    ].filter(Boolean).join('|');
-    content.append(createAlarmRecordActions(row));
+    const record = parseAlarmRecordRow(row);
+    content.dataset.sveavActionSignature = alarmRecordActionSignature(row, record);
+    content.append(createAlarmRecordActions(row, record));
     cell.append(content);
     return cell;
   }
 
   function enhanceAlarmRecordRow(row) {
-    if (!parseAlarmRecordRow(row)) return;
+    const record = parseAlarmRecordRow(row);
+    if (!record) return;
     const table = row.closest('.vxe-table');
     const timeHeader = alarmRecordHeaderCells(table)
       .find(cell => isAlarmRecordTimeHeader(cell.textContent));
@@ -5230,13 +5246,10 @@
     }
     const content = cell.querySelector(':scope > .vxe-cell');
     if (!content) return;
-    const signature = [
-      FEATURE_FLAGS.videoPreview ? 'video' : '',
-      FEATURE_FLAGS.portAlarmCopy ? 'port' : ''
-    ].filter(Boolean).join('|');
+    const signature = alarmRecordActionSignature(row, record);
     if (content.dataset.sveavActionSignature === signature) return;
     content.dataset.sveavActionSignature = signature;
-    content.replaceChildren(createAlarmRecordActions(row));
+    content.replaceChildren(createAlarmRecordActions(row, record));
   }
 
   function restoreAlarmRecordTableWidth(table) {
