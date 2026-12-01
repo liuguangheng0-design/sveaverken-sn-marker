@@ -1,6 +1,14 @@
 # 斯维垦 UOP 增强脚本
 
-固定安装与自动更新页：
+当前版本：v1.0.86
+
+## 推荐安装地址（国内可直连）
+
+https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@main/sveaverken-sn-marker.user.js
+
+## GitHub Pages 备用
+
+安装页：
 
 https://liuguangheng0-design.github.io/sveaverken-sn-marker/
 
@@ -8,11 +16,11 @@ https://liuguangheng0-design.github.io/sveaverken-sn-marker/
 
 https://liuguangheng0-design.github.io/sveaverken-sn-marker/sveaverken-sn-marker.user.js
 
-从 v1.0.85 起，脚本包含 `@updateURL` 和 `@downloadURL`，后续发布更高版本后，篡改猴可自动检查更新。
+从 v1.0.86 起，脚本的 `@updateURL` 和 `@downloadURL` 使用 jsDelivr 固定地址，后续发布更高版本后，篡改猴可自动检查更新。
 
-## 首次迁移
+## 首次安装
 
-较早安装的版本没有自动更新地址，请先打开安装页手动安装一次 v1.0.85。此后无需再次手动迁移。
+打开推荐安装地址，在篡改猴安装页确认安装。已经安装旧版的用户需要手动安装一次 v1.0.86；以后无需重复安装。
 
 ## 发布新版本
 
@@ -20,3 +28,5 @@ https://liuguangheng0-design.github.io/sveaverken-sn-marker/sveaverken-sn-marker
 2. 更新 `SCRIPT_VERSION`。
 3. 更新 `update.html` 中的版本号和更新说明。
 4. 以相同文件名上传覆盖 `sveaverken-sn-marker.user.js`。
+
+jsDelivr 的 `@main` 地址可能有数小时缓存，新版本发布后不会立即同步，但后续会自动生效。
