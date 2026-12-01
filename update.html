@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>斯维垦 SN 标记脚本更新</title>
+  <style>
+    :root { color-scheme: light; font-family: "Microsoft YaHei", system-ui, sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; padding: 32px 18px; background: linear-gradient(145deg, #eef4fb, #f8fafc 50%, #edf7f2); color: #172033; }
+    main { width: min(900px, 100%); margin: 0 auto; padding: 38px; background: rgba(255, 255, 255, .96); border: 1px solid #dbe3ef; border-radius: 18px; box-shadow: 0 20px 55px rgba(31, 52, 86, .13); }
+    .eyebrow { color: #2563eb; font-weight: 700; letter-spacing: .08em; font-size: 13px; }
+    h1 { margin: 9px 0 12px; font-size: 30px; }
+    p, li { line-height: 1.8; color: #4b5d78; }
+    .version { display: inline-block; margin: 4px 0 20px; padding: 5px 11px; border-radius: 999px; background: #eaf2ff; color: #1d4ed8; font-weight: 700; }
+    .install { display: inline-block; margin: 8px 0 12px; padding: 14px 24px; border-radius: 10px; background: #16a34a; color: #fff; text-decoration: none; font-size: 17px; font-weight: 700; box-shadow: 0 8px 20px rgba(22, 163, 74, .2); }
+    .install:hover { background: #15803d; }
+    .notice, .keep { margin-top: 16px; padding: 16px 18px; border-radius: 10px; line-height: 1.9; }
+    .notice { background: #eff6ff; border-left: 4px solid #3b82f6; color: #29476f; }
+    .keep { background: #f8fafc; border: 1px solid #e2e8f0; color: #52627a; }
+    h2 { margin: 30px 0 12px; font-size: 20px; color: #253854; }
+    .flags { width: 100%; border-collapse: collapse; overflow: hidden; border: 1px solid #e2e8f0; border-radius: 10px; }
+    .flags th, .flags td { padding: 10px 12px; border-bottom: 1px solid #e6edf5; text-align: left; font-size: 14px; }
+    .flags th { background: #f4f7fb; color: #30445f; }
+    .flags tr:last-child td { border-bottom: 0; }
+    code { padding: 2px 6px; border-radius: 5px; background: #eef2f7; color: #9f3f21; font-family: Consolas, monospace; font-size: 13px; }
+    pre { margin: 12px 0; padding: 15px 17px; overflow: auto; border: 1px solid #d9e2ed; border-radius: 10px; background: #0f172a; color: #dbeafe; line-height: 1.65; font: 13px/1.65 Consolas, monospace; }
+    .status-on { color: #15803d; font-weight: 700; }
+    ol { padding-left: 24px; }
+    .rollback { margin-top: 24px; padding-top: 16px; border-top: 1px dashed #cbd5e1; font-size: 13px; }
+    .rollback a { color: #b45309; }
+    @media (max-width: 680px) {
+      main { padding: 26px 20px; }
+      h1 { font-size: 25px; }
+      .flags { display: block; overflow-x: auto; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="eyebrow">SVEAVERKEN USERSCRIPT</div>
+    <h1>斯维垦 SN 访问标记脚本</h1>
+    <div class="version">可更新版本：v1.0.85</div>
+    <p>插件界面现在只提供中文和英文，按 UOP 当前语言自动选择。</p>
+    <a class="install" href="sveaverken-sn-marker.user.js?v=1.0.85">安装 / 更新到 v1.0.85</a>
+
+    <div class="notice">
+      <strong>本次更新：</strong><br>`n      已启用固定 HTTPS 自动更新地址；以后发布会沿用同一地址，篡改猴可自动检查并使用新版本。<br>
+      告警记录页新增独立的“设备操作”列，位于“车机时间”左侧；“查视频 / 开端口复制告警”按钮已从车机时间单元格移到该列。<br>
+      英文页面兼容 Local Time 等表头；即使没有告警位置列，也会创建设备操作列。<br>
+      设备 SN、地图名称、节点号、国家、告警内容和操作记录仍按平台原始内容显示，不做业务数据翻译。
+    </div>
+
+    <h2>功能开关</h2>
+    <table class="flags">
+      <thead><tr><th>开关</th><th>默认</th><th>控制的功能</th></tr></thead>
+      <tbody>
+        <tr><td><code>accessMarker</code></td><td class="status-on">true</td><td>异常设备访问标记、整行颜色、访问面板与访问记录</td></tr>
+        <tr><td><code>abnormalJump</code></td><td class="status-on">true</td><td>右下角“异常列表”快捷跳转</td></tr>
+        <tr><td><code>mapSummary</code></td><td class="status-on">true</td><td>地图名称、节点和所在国家摘要</td></tr>
+        <tr><td><code>networkLatency</code></td><td>false</td><td>顶部车机网络延迟（已停用，不显示、不轮询）</td></tr>
+        <tr><td><code>videoMetrics</code></td><td class="status-on">true</td><td>远程控制实时画面质量、固定数值宽度与 FPS 变色</td></tr>
+        <tr><td><code>fillLight</code></td><td class="status-on">true</td><td>补光灯快捷开关</td></tr>
+        <tr><td><code>abnormalRecords</code></td><td class="status-on">true</td><td>最近 10 条设备异常及接口读取</td></tr>
+        <tr><td><code>repairRecords</code></td><td class="status-on">true</td><td>维保记录及接口读取</td></tr>
+        <tr><td><code>operationRecords</code></td><td class="status-on">true</td><td>当前设备最近 10 条操作记录及接口读取</td></tr>
+        <tr><td><code>videoPreview</code></td><td class="status-on">true</td><td>设备异常右侧“查看视频”、视频预览与当前视频下载</td></tr>
+        <tr><td><code>portAlarmCopy</code></td><td class="status-on">true</td><td>设备异常行内的“开端口复制告警”按钮与接口读取</td></tr>
+      </tbody>
+    </table>
+
+    <h2>修改方法</h2>
+    <pre>const FEATURE_FLAGS = Object.freeze({
+  accessMarker: true,    // 例如关闭访问标记：false
+  abnormalJump: true,
+  mapSummary: true,
+  networkLatency: false,
+  videoMetrics: true,
+  fillLight: true,
+  abnormalRecords: true,
+  repairRecords: true,
+  operationRecords: true,
+  videoPreview: true,
+  portAlarmCopy: true
+});</pre>
+
+    <div class="keep">
+      <strong>关闭后的行为：</strong><br>
+      对应界面会自动移除或隐藏，相关接口请求和定时任务也会停止，不会只隐藏按钮但仍在后台运行。关闭访问标记或异常快捷跳转后，右下角无内容的悬浮控件也会一并移除。
+    </div>
+
+    <ol>
+      <li>点击“安装 / 更新到 v1.0.85”。</li>
+      <li>在篡改猴安装页确认更新。</li>
+      <li>切换 UOP 语言后刷新页面，插件界面将按中文 / 英文重新显示。</li>
+      <li>需要关闭功能时，在脚本顶部修改对应开关，保存后刷新斯维垦页面。</li>
+    </ol>
+
+    <p class="rollback">
+      如需回滚，可安装上一版：
+      <a href="sveaverken-sn-marker-v1.0.84.user.js">v1.0.84 备份脚本</a>。
+    </p>
+  </main>
+</body>
+</html>
+
+
+
+
+
+
+

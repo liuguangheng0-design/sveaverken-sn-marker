@@ -1,0 +1,2 @@
+SHA256  ccf72c23888d611f8f4b878b78f864ae8c4be6b1ef4dbfa7065a10cc343e2951  sveaverken-sn-marker.user.js
+Version 1.0.85
