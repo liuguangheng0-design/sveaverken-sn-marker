@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         斯维垦设备 SN 访问标记
 // @namespace    https://sveaverken-sn-marker.local/
-// @version      1.0.89
+// @version      1.0.90
 // @updateURL    https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@latest/sveaverken-sn-marker.user.js
 // @downloadURL  https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@latest/sveaverken-sn-marker.user.js
 // @homepageURL  https://github.com/liuguangheng0-design/sveaverken-sn-marker
@@ -22,7 +22,7 @@
 (() => {
   'use strict';
 
-  const SCRIPT_VERSION = '1.0.89';
+  const SCRIPT_VERSION = '1.0.90';
 
   // ===== 功能开关 =====
   // true = 开启，false = 关闭。修改后保存脚本并刷新斯维垦页面即可生效。
@@ -2223,9 +2223,13 @@
     }) || null;
   }
 
+  function setVideoMetricsStyle(panel, property, value) {
+    if (panel.style[property] !== value) panel.style[property] = value;
+  }
+
   function positionVideoMetricsPanel(panel, button) {
     const footer = button.closest('.part-camera .footer') || button.closest('.footer');
-    if (!footer || panel.dataset.sveavPositionLocked === '1') return;
+    if (!footer || !button.getClientRects().length || !panel.getClientRects().length) return;
 
     const buttonRect = button.getBoundingClientRect();
     const footerRect = footer.getBoundingClientRect();
@@ -2235,14 +2239,26 @@
       footerRect.right - 8,
       coordinateRect && coordinateRect.width ? coordinateRect.left - 8 : Number.POSITIVE_INFINITY
     );
-    const left = Math.max(8, buttonRect.right + 8);
+    const left = Math.round(Math.max(8, buttonRect.right + 8));
     const availableWidth = Math.max(220, rightBoundary - left);
-    panel.style.maxWidth = `${Math.min(680, Math.floor(availableWidth))}px`;
-
     const panelHeight = panel.offsetHeight || 26;
-    panel.style.left = `${Math.round(left)}px`;
-    panel.style.top = `${Math.round(Math.max(4, buttonRect.top + (buttonRect.height - panelHeight) / 2))}px`;
-    panel.dataset.sveavPositionLocked = '1';
+    const top = Math.round(Math.max(4, buttonRect.top + (buttonRect.height - panelHeight) / 2));
+
+    // The page renders its footer after the first script pass. Always follow the
+    // emergency-stop button instead of locking the panel to an early layout.
+    setVideoMetricsStyle(panel, 'maxWidth', `${Math.min(680, Math.floor(availableWidth))}px`);
+    setVideoMetricsStyle(panel, 'left', `${left}px`);
+    setVideoMetricsStyle(panel, 'top', `${top}px`);
+    if (panel.hasAttribute('data-sveav-position-locked')) {
+      panel.removeAttribute('data-sveav-position-locked');
+    }
+  }
+
+  function repositionVideoMetricsPanelNow() {
+    if (!FEATURE_FLAGS.videoMetrics || !isRemoteControlTabActive()) return;
+    const panel = document.getElementById('sveav-video-metrics');
+    const button = findVideoMetricsEmergencyButton();
+    if (panel && button) positionVideoMetricsPanel(panel, button);
   }
 
   function ensureVideoMetricsPanel(button) {
@@ -7437,8 +7453,14 @@
 
   window.addEventListener('popstate', () => scheduleApply());
   window.addEventListener('hashchange', () => scheduleApply());
-  window.addEventListener('resize', () => scheduleApply(), { passive: true });
-  document.addEventListener('scroll', () => scheduleApply(), true);
+  window.addEventListener('resize', () => {
+    repositionVideoMetricsPanelNow();
+    scheduleApply();
+  }, { passive: true });
+  document.addEventListener('scroll', () => {
+    repositionVideoMetricsPanelNow();
+    scheduleApply();
+  }, true);
   gm.addValueChangeListener(KEYS.visited, (_name, _oldValue, newValue) => {
     visited = normalizeVisited(newValue);
     scheduleApply();
