@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         斯维垦设备 SN 访问标记
 // @namespace    https://sveaverken-sn-marker.local/
-// @version      1.0.91
+// @version      1.0.92
 // @updateURL    https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@latest/sveaverken-sn-marker.user.js
 // @downloadURL  https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@latest/sveaverken-sn-marker.user.js
 // @homepageURL  https://github.com/liuguangheng0-design/sveaverken-sn-marker
@@ -22,7 +22,7 @@
 (() => {
   'use strict';
 
-  const SCRIPT_VERSION = '1.0.91';
+  const SCRIPT_VERSION = '1.0.92';
 
   // ===== 功能开关 =====
   // true = 开启，false = 关闭。修改后保存脚本并刷新斯维垦页面即可生效。
@@ -1598,10 +1598,20 @@
 
   function visibleRecordTotal() {
     if (!document.body) return null;
+
+    // 英文分页文本会与后面的跳页输入框被压成同一段文本，例如
+    // "Total 1778 record 12345178 Go to"。优先读取分页总数节点，
+    // 避免把跳页框中的数字误认为记录总数。
+    const pagerTotal = document.querySelector('.vxe-pager--total');
+    if (pagerTotal) {
+      const total = parseInteger(compactText(pagerTotal));
+      if (total !== null) return total;
+    }
+
     const text = String(document.body.innerText || '').replace(/\s+/g, ' ');
     const matches = [
       ...text.matchAll(/共\s*([\d,]+)\s*条记录/g),
-      ...text.matchAll(/(?:total|insgesamt|totaal|résultats?|risultati|resultados|records?|entries|einträge|enregistrements|resultaten|registros|registri|rekord|poster|tietueet|записей)[^\d]{0,12}([\d,]+)/gi),
+      ...text.matchAll(/(?:total|insgesamt|totaal|résultats?|risultati|resultados|einträge|enregistrements|resultaten|registros|registri|rekord|poster|tietueet|записей)[^\d]{0,12}([\d,]+)/gi),
       ...text.matchAll(/([\d,]+)\s*(?:records?|entries|einträge|enregistrements|resultaten|registros|registri|rekord|poster|tietueet|записей)/gi)
     ].sort((left, right) => left.index - right.index);
     return matches.length ? parseInteger(matches[matches.length - 1][1]) : null;
