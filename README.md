@@ -1,10 +1,10 @@
 # 斯维垦 UOP 增强脚本
 
-当前版本：v1.0.98
+当前版本：v1.0.99
 
 ## 推荐安装地址（国内可直连）
 
-https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@6897dc2/sveaverken-sn-marker.user.js
+https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@main/sveaverken-sn-marker.user.js
 
 ## GitHub Pages 备用
 
@@ -20,9 +20,9 @@ https://liuguangheng0-design.github.io/sveaverken-sn-marker/sveaverken-sn-marker
 
 ## 首次安装
 
-打开推荐安装地址，在篡改猴安装页确认安装。已经安装旧版的用户需要手动安装一次 v1.0.98；以后可通过篡改猴检查更新。
+打开推荐安装地址，在篡改猴安装页确认安装。已经安装旧版的用户需要手动安装一次 v1.0.99；以后可通过篡改猴检查更新。
 
-## 内置 SSH 终端（v1.0.98）
+## 内置 SSH 终端（v1.0.99）
 
 SSH 终端已经内置到 `sveaverken-sn-marker.user.js`，不需要再安装第二个脚本，也不需要手动填写中转地址、令牌、用户名或设备主机。
 
@@ -48,9 +48,9 @@ webTerminal: true
 
 ## 回滚
 
-v1.0.97 备份：
+v1.0.98 备份：
 
-https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@main/sveaverken-sn-marker-v1.0.97.user.js
+https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@main/sveaverken-sn-marker-v1.0.98.user.js
 
 ## 发布新版本
 

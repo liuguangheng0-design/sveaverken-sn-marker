@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         斯维垦设备 SN 访问标记
 // @namespace    https://sveaverken-sn-marker.local/
-// @version      1.0.98
+// @version      1.0.99
 // @updateURL    https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@main/sveaverken-sn-marker.user.js
 // @downloadURL  https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@main/sveaverken-sn-marker.user.js
 // @homepageURL  https://github.com/liuguangheng0-design/sveaverken-sn-marker
@@ -23,7 +23,7 @@
 (() => {
   'use strict';
 
-  const SCRIPT_VERSION = '1.0.98';
+  const SCRIPT_VERSION = '1.0.99';
 
   // ===== 功能开关 =====
   // true = 开启，false = 关闭。修改后保存脚本并刷新斯维垦页面即可生效。
@@ -7574,6 +7574,9 @@
       if (readPendingJump()) requestAbnormalJump();
     }, 0);
   }
+
+
+
 
 
 
@@ -20337,7 +20340,7 @@
                 const lineFeed = 10;
                 if (i > 0 && buffer[i] === lineFeed) {
                   const lineEnd = buffer[i - 1] === carriageReturn ? i - 1 : i;
-                  const line = buffer.toString("utf8", 0, lineEnd);
+                        const line = buffer.toString("utf8", 0, lineEnd);
                   if (line.startsWith("SSH-")) {
                     this.metrics.addMessageReceived(i + 1);
                     return line;
@@ -32795,4 +32798,3 @@
   // ===== END EMBEDDED UOP WEB TERMINAL V2 =====
 
 })();
-
