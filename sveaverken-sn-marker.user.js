@@ -1,7 +1,7 @@
-﻿// ==UserScript==
+// ==UserScript==
 // @name         斯维垦设备 SN 访问标记
 // @namespace    https://sveaverken-sn-marker.local/
-// @version      1.0.97
+// @version      1.0.98
 // @updateURL    https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@main/sveaverken-sn-marker.user.js
 // @downloadURL  https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@main/sveaverken-sn-marker.user.js
 // @homepageURL  https://github.com/liuguangheng0-design/sveaverken-sn-marker
@@ -23,7 +23,7 @@
 (() => {
   'use strict';
 
-  const SCRIPT_VERSION = '1.0.97';
+  const SCRIPT_VERSION = '1.0.98';
 
   // ===== 功能开关 =====
   // true = 开启，false = 关闭。修改后保存脚本并刷新斯维垦页面即可生效。
@@ -7599,7 +7599,7 @@
     
       // One-time deployment settings. End users never see or edit these values.
       const BUILTIN_CONNECTION = Object.freeze({
-        relayUrl: 'wss://uop-ssh-relay.liuguangheng0.workers.dev/ws',
+        relayUrl: 'wss://uop-ssh-relay.pages.dev/ws',
         relayToken: 'eg7QnTfs2EC-vXroZPcPKzRQSEM4zZI-AH1dwOdhVg98-vvruZPuNB_V6xWDijIJ',
         username: 'root',
         sshHost: 'harvester_uk.fjdac.cn',
@@ -32795,3 +32795,4 @@
   // ===== END EMBEDDED UOP WEB TERMINAL V2 =====
 
 })();
+
