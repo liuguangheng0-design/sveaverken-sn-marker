@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         斯维垦设备 SN 访问标记
 // @namespace    https://sveaverken-sn-marker.local/
-// @version      1.0.93
+// @version      1.0.95
 // @updateURL    https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@latest/sveaverken-sn-marker.user.js
 // @downloadURL  https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@latest/sveaverken-sn-marker.user.js
 // @homepageURL  https://github.com/liuguangheng0-design/sveaverken-sn-marker
@@ -23,7 +23,7 @@
 (() => {
   'use strict';
 
-  const SCRIPT_VERSION = '1.0.93';
+  const SCRIPT_VERSION = '1.0.95';
 
   // ===== 功能开关 =====
   // true = 开启，false = 关闭。修改后保存脚本并刷新斯维垦页面即可生效。
@@ -7575,6 +7575,12 @@
     }, 0);
   }
 
+
+
+
+
+
+
   // ===== BEGIN EMBEDDED UOP WEB TERMINAL V2 =====
   if (FEATURE_FLAGS.webTerminal) {
     (function () {
@@ -7584,15 +7590,20 @@
       if (document.getElementById(APP_ID)) return;
     
       const KEYS = {
-        relayUrl: 'uop-web-terminal-v2-relay-url',
-        relayToken: 'uop-web-terminal-v2-relay-token',
-        username: 'uop-web-terminal-v2-username',
         privateKey: 'uop-web-terminal-v2-private-key',
         fingerprint: 'uop-web-terminal-v2-host-fingerprint',
         lastSn: 'uop-web-terminal-v2-last-sn',
         language: 'uop-web-terminal-v2-language',
       };
       const PLATFORM_HEADER_FALLBACK = '1704680344294240257';
+    
+      // One-time deployment settings. End users never see or edit these values.
+      const BUILTIN_CONNECTION = Object.freeze({
+        relayUrl: 'wss://uop-ssh-relay.liuguangheng0.workers.dev/ws',
+        relayToken: 'eg7QnTfs2EC-vXroZPcPKzRQSEM4zZI-AH1dwOdhVg98-vvruZPuNB_V6xWDijIJ',
+        username: 'root',
+        sshHost: 'harvester_uk.fjdac.cn',
+      });
     
       const zh = (() => {
         try {
@@ -7939,12 +7950,11 @@
             <span class="uopwt-title">UOP Web Terminal</span>
             <span class="uopwt-sub">v2 · browser SSH</span>
             <span class="uopwt-status" id="status">${T('未连接', 'Disconnected')}</span>
-            <button class="uopwt-icon" id="settingsBtn" type="button" title="${T('连接设置', 'Connection settings')}">⚙</button>
             <button class="uopwt-icon close" id="closeBtn" type="button" title="${T('关闭', 'Close')}">×</button>
           </header>
           <div class="uopwt-meta">
             <span class="uopwt-meta-item"><span class="uopwt-meta-label">SN</span><span class="uopwt-meta-value" id="snValue">-</span></span>
-            <span class="uopwt-meta-item"><span class="uopwt-meta-label">SSH</span><span class="uopwt-meta-value">harvester_uk.fjdac.cn</span></span>
+            <span class="uopwt-meta-item"><span class="uopwt-meta-label">SSH</span><span class="uopwt-meta-value">${BUILTIN_CONNECTION.sshHost}</span></span>
             <span class="uopwt-meta-item"><span class="uopwt-meta-label">${T('端口', 'PORT')}</span><span class="uopwt-meta-value port" id="portValue">-</span></span>
             <span class="uopwt-meta-spacer"></span>
             <span class="uopwt-meta-value" id="fingerprintShort">${T('主机未验证', 'Host not verified')}</span>
@@ -7952,62 +7962,23 @@
           <div class="uopwt-body">
             <div class="uopwt-welcome" id="welcome">
               <div class="uopwt-empty">
-                <h2>${T('在网页内直接连接设备', 'Connect to the device from this page')}</h2>
-                <p>${T('私钥只保存在 Tampermonkey 本地。SSH 认证与加密在浏览器内完成，云端中转只转发加密字节。', 'Your private key stays in local Tampermonkey storage. SSH authentication and encryption run in the browser; the relay only forwards encrypted bytes.')}</p>
+                <h2>${T('一键连接设备', 'One-click device connection')}</h2>
+                <p>${T('只需选择一次私钥。脚本会自动识别当前设备 SN、打开 SSH 端口，并以 root@harvester_uk.fjdac.cn 登录。', 'Select your private key once. The script detects the device SN, opens the SSH port, and signs in as root@harvester_uk.fjdac.cn automatically.')}</p>
                 <div class="uopwt-empty-actions">
-                  <button class="uopwt-btn primary" id="configBtn" type="button">${T('配置并连接', 'Configure and connect')}</button>
-                  <button class="uopwt-btn" id="directConnectBtn" type="button">${T('直接连接', 'Connect now')}</button>
-                </div>
-              </div>
-            </div>
-            <div class="uopwt-settings" id="settings" hidden>
-              <div class="uopwt-settings-head">
-                <div>
-                  <h2>${T('连接设置', 'Connection settings')}</h2>
-                  <p>${T('首次使用需要配置一次。私钥不会写入页面、日志或中转服务器。', 'Configure once. The private key is never written to the page, logs, or the relay server.')}</p>
-                </div>
-                <span class="uopwt-key-state" id="keyState" data-ready="0">${T('未保存私钥', 'No key saved')}</span>
-              </div>
-              <div class="uopwt-form">
-                <div class="uopwt-field wide">
-                  <label for="relayUrl">${T('WebSocket 中转地址', 'WebSocket relay URL')}</label>
-                  <input id="relayUrl" type="url" spellcheck="false" placeholder="wss://relay.example.com/ws">
-                  <span class="uopwt-field-note">${T('公网必须使用 wss://；本地测试可使用 ws://127.0.0.1:8787/ws。', 'Use wss:// in production; local testing may use ws://127.0.0.1:8787/ws.')}</span>
-                </div>
-                <div class="uopwt-field">
-                  <label for="relayToken">${T('中转令牌（可选）', 'Relay token (optional)')}</label>
-                  <input id="relayToken" type="password" autocomplete="off" spellcheck="false" placeholder="${T('建议设置', 'Recommended')}">
-                </div>
-                <div class="uopwt-field">
-                  <label for="username">${T('SSH 用户名', 'SSH username')}</label>
-                  <input id="username" type="text" spellcheck="false" value="root">
-                </div>
-                <div class="uopwt-field wide">
-                  <label for="privateKey">${T('RSA 私钥内容', 'RSA private key')}</label>
-                  <textarea id="privateKey" spellcheck="false" autocomplete="off" placeholder="${T('粘贴 OpenSSH、PKCS#1 或 PKCS#8 私钥。留空表示继续使用已保存私钥。', 'Paste an OpenSSH, PKCS#1, or PKCS#8 private key. Leave blank to keep the saved key.')}"></textarea>
-                  <span class="uopwt-field-note">${T('支持无口令 RSA 私钥。建议使用 id_rsa_311d.release 这类专用密钥，不要上传个人主密钥。', 'Unencrypted RSA keys are supported. Prefer a dedicated key such as id_rsa_311d.release; do not upload a personal master key.')}</span>
-                </div>
-                <div class="uopwt-form-actions">
-                  <button class="uopwt-btn" id="chooseKeyBtn" type="button">${T('选择私钥文件', 'Choose key file')}</button>
+                  <button class="uopwt-btn primary" id="chooseKeyBtn" type="button">${T('选择密钥并连接', 'Choose key and connect')}</button>
                   <input id="keyFile" type="file" accept=".pem,.key,.release,text/plain" hidden>
-                  <button class="uopwt-btn primary" id="saveSettingsBtn" type="button">${T('保存设置', 'Save settings')}</button>
-                  <button class="uopwt-btn danger" id="clearKeyBtn" type="button">${T('清除私钥', 'Clear private key')}</button>
-                  <span class="uopwt-foot-spacer"></span>
-                  <button class="uopwt-btn" id="backBtn" type="button">${T('返回终端', 'Back to terminal')}</button>
                 </div>
-                <div class="uopwt-fp" id="fingerprintValue">${T('SSH 主机指纹：首次连接时自动记录并锁定。', 'SSH host fingerprint: recorded and pinned on first connection.')}</div>
-                <div class="uopwt-form-actions">
-                  <button class="uopwt-btn" id="resetFingerprintBtn" type="button">${T('重置主机指纹', 'Reset host fingerprint')}</button>
-                </div>
+                <div class="uopwt-key-state" id="keyState" data-ready="0">${T('密钥未保存', 'No key saved')}</div>
               </div>
             </div>
             <div class="uopwt-term" id="terminalHost"><div id="terminal"></div></div>
             <div class="uopwt-error" id="errorBox"></div>
           </div>
           <footer class="uopwt-foot">
+            <button class="uopwt-btn subtle" id="changeKeyBtn" type="button">${T('更换密钥', 'Change key')}</button>
             <span class="uopwt-foot-note">${T('私钥仅保存在浏览器本地', 'Private key stays in local browser storage')}</span>
             <span class="uopwt-foot-spacer"></span>
-            <button class="uopwt-btn" id="connectBtn" type="button">${T('连接', 'Connect')}</button>
+            <button class="uopwt-btn" id="connectBtn" type="button">${T('下次直接连接', 'Connect next time')}</button>
             <button class="uopwt-btn danger" id="disconnectBtn" type="button">${T('断开', 'Disconnect')}</button>
           </footer>
         </section>
@@ -32253,7 +32224,6 @@
       const panel = $('panel');
       const statusEl = $('status');
       const welcome = $('welcome');
-      const settings = $('settings');
       const terminalHost = $('terminalHost');
       const terminalEl = $('terminal');
       const errorBox = $('errorBox');
@@ -32262,12 +32232,7 @@
       const portValue = $('portValue');
       const fingerprintShort = $('fingerprintShort');
       const keyState = $('keyState');
-      const relayUrlInput = $('relayUrl');
-      const relayTokenInput = $('relayToken');
-      const usernameInput = $('username');
-      const privateKeyInput = $('privateKey');
       const keyFileInput = $('keyFile');
-      const fingerprintValue = $('fingerprintValue');
     
       let terminal = null;
       let fitAddon = null;
@@ -32281,6 +32246,7 @@
       let toastTimer = 0;
       let fitTimer = 0;
       let pendingPrivateKey = '';
+      let testConnectionConfig = null;
     
       function setStatus(text, state = '') {
         statusEl.textContent = text;
@@ -32300,7 +32266,6 @@
       function setBusy(value) {
         $('connectBtn').disabled = value || connected;
         $('disconnectBtn').disabled = !connected;
-        $('saveSettingsBtn').disabled = value;
         launcher.dataset.state = value ? 'busy' : connected ? 'ok' : 'idle';
       }
       function writeLine(text, color = '') {
@@ -32320,21 +32285,10 @@
         }, 60);
       }
       function refreshBodyMode() {
-        const settingsOpen = !settings.hidden;
         const hasTerminal = !!terminal;
-        terminalHost.classList.toggle('visible', !settingsOpen && hasTerminal);
-        welcome.hidden = settingsOpen || hasTerminal;
-        if (!settingsOpen && hasTerminal) requestAnimationFrame(fitTerminal);
-      }
-      function showSettings() {
-        settings.hidden = false;
-        refreshBodyMode();
-        clearTimeout(fitTimer);
-        relayUrlInput.focus();
-      }
-      function hideSettings() {
-        settings.hidden = true;
-        refreshBodyMode();
+        terminalHost.classList.toggle('visible', hasTerminal);
+        welcome.hidden = hasTerminal;
+        if (hasTerminal) requestAnimationFrame(fitTerminal);
       }
       function setPanel(open) {
         panel.classList.toggle('open', open);
@@ -32342,7 +32296,9 @@
         if (open) {
           currentSn = readSnFromPage();
           snValue.textContent = currentSn || '-';
-          loadConfigIntoForm();
+          resetKeyFileInput();
+          updateKeyState();
+          updateFingerprintUi();
           refreshBodyMode();
           fitTerminal();
         }
@@ -32508,40 +32464,35 @@
       function updateFingerprintUi() {
         const fingerprint = getPinnedFingerprint();
         if (fingerprint) {
-          const short = fingerprint.length > 28
+          fingerprintShort.textContent = fingerprint.length > 28
             ? `${fingerprint.slice(0, 18)}…${fingerprint.slice(-8)}`
             : fingerprint;
-          fingerprintShort.textContent = short;
-          fingerprintValue.textContent = `${T('当前设备已锁定主机指纹：', 'Pinned host fingerprint for this device: ')}${fingerprint}`;
         } else {
           fingerprintShort.textContent = T('主机未验证', 'Host not verified');
-          fingerprintValue.textContent = T(
-            '当前设备尚未锁定主机指纹；首次连接时会自动记录。指纹变化后连接会被阻止。',
-            'No host fingerprint is pinned for this device. It will be recorded on first connection; later changes are blocked.'
-          );
         }
       }
     
       function updateKeyState() {
         const stored = !!getStoredPrivateKey();
-        const pending = !!pendingPrivateKey || !!privateKeyInput.value.trim();
+        const pending = !!pendingPrivateKey;
         keyState.dataset.ready = stored || pending ? '1' : '0';
         keyState.textContent = pending
-          ? T('已选择私钥，等待保存', 'Key selected, not saved')
+          ? T('正在读取私钥…', 'Reading private key…')
           : stored
-            ? T('已保存私钥', 'Private key saved')
-            : T('未保存私钥', 'No key saved');
+            ? T('私钥已保存在本地，点击即可连接', 'Key saved locally. Click to connect.')
+            : T('首次使用：选择一次私钥即可', 'First use: select your key once');
+        const chooseKeyBtn = $('chooseKeyBtn');
+        if (chooseKeyBtn) chooseKeyBtn.textContent = stored
+          ? T('使用已保存密钥连接', 'Connect with saved key')
+          : T('选择密钥并连接', 'Choose key and connect');
+        const connectBtn = $('connectBtn');
+        if (connectBtn) connectBtn.textContent = T('下次直接连接', 'Connect next time');
+        $('changeKeyBtn').disabled = !stored && !pending;
       }
     
-      function loadConfigIntoForm() {
-        relayUrlInput.value = String(GM_getValue(KEYS.relayUrl, '') || '');
-        relayTokenInput.value = String(GM_getValue(KEYS.relayToken, '') || '');
-        usernameInput.value = String(GM_getValue(KEYS.username, 'root') || 'root');
-        privateKeyInput.value = '';
+      function resetKeyFileInput() {
         keyFileInput.value = '';
         pendingPrivateKey = '';
-        updateKeyState();
-        updateFingerprintUi();
       }
     
       function normalizeRelayUrl(value) {
@@ -32559,38 +32510,37 @@
         return parsed.toString();
       }
     
-      function saveConfig(showNotice = true) {
-        const relayUrl = normalizeRelayUrl(relayUrlInput.value);
-        const relayToken = relayTokenInput.value.trim();
-        const username = usernameInput.value.trim() || 'root';
-        const keyText = (privateKeyInput.value.trim() || pendingPrivateKey).trim();
+      function readConnectionConfig() {
+        const previewMode = location.protocol === 'file:' || ['127.0.0.1', 'localhost'].includes(location.hostname);
+        const override = previewMode && testConnectionConfig ? testConnectionConfig : {};
+        return {
+          relayUrl: normalizeRelayUrl(String(override.relayUrl ?? BUILTIN_CONNECTION.relayUrl)),
+          relayToken: String(override.relayToken ?? BUILTIN_CONNECTION.relayToken),
+          username: String(override.username ?? BUILTIN_CONNECTION.username) || 'root',
+          sshHost: String(override.sshHost ?? BUILTIN_CONNECTION.sshHost),
+        };
+      }
     
-        if (keyText) {
-          if (keyText.length > 128 * 1024) throw new Error(T('私钥文件过大', 'The private key file is too large.'));
-          if (!runtime?.Ssh?.parsePrivateKey) throw new Error(T('SSH 组件未加载', 'The SSH component did not load.'));
-          runtime.Ssh.parsePrivateKey(keyText);
-          GM_setValue(KEYS.privateKey, keyText);
-        }
-    
-        GM_setValue(KEYS.relayUrl, relayUrl);
-        GM_setValue(KEYS.relayToken, relayToken);
-        GM_setValue(KEYS.username, username);
-        privateKeyInput.value = '';
+      function requestPrivateKey() {
         keyFileInput.value = '';
-        pendingPrivateKey = '';
-        updateKeyState();
-        if (showNotice) toast(T('设置已保存在 Tampermonkey 本地', 'Settings saved locally in Tampermonkey.'));
-        return { relayUrl, relayToken, username };
+        keyFileInput.click();
       }
     
       async function choosePrivateKeyFile() {
         const file = keyFileInput.files && keyFileInput.files[0];
         if (!file) return;
         if (file.size > 128 * 1024) throw new Error(T('私钥文件过大', 'The private key file is too large.'));
-        pendingPrivateKey = await file.text();
-        privateKeyInput.value = '';
+        pendingPrivateKey = (await file.text()).trim();
+        if (!pendingPrivateKey) throw new Error(T('私钥文件为空', 'The private key file is empty.'));
+        if (!runtime?.Ssh?.parsePrivateKey) throw new Error(T('SSH 组件未加载', 'The SSH component did not load.'));
+        runtime.Ssh.parsePrivateKey(pendingPrivateKey);
+        GM_setValue(KEYS.privateKey, pendingPrivateKey);
+        pendingPrivateKey = '';
+        keyFileInput.value = '';
         updateKeyState();
-        toast(T('私钥已读入内存，点击“保存设置”后写入本地存储', 'The key is in memory. Click Save settings to store it locally.'));
+        setPanel(true);
+        toast(T('密钥已保存在本地，正在连接…', 'Key saved locally. Connecting…'));
+        await startConnection();
       }
     
       function ensureTerminal() {
@@ -32654,13 +32604,11 @@
     
       function friendlyError(error) {
         const message = String(error?.message || error || '');
-        if (error?.code === 4401 || /unauthorized/i.test(message)) {
-          return T('中转令牌不正确，连接被拒绝', 'The relay token is incorrect. The connection was rejected.');
-        }
-        if (error?.code === 4408) return T('中转鉴权超时', 'Relay authentication timed out.');
-        if (error?.code === 4400) return T('中转协议校验失败', 'The relay protocol check failed.');
-        if (/tcp connection failed/i.test(message)) return T('中转无法连接设备 SSH 端口', 'The relay could not reach the device SSH port.');
-        if (/WebSocket|websocket|连接中转服务/.test(message)) return T('无法连接 SSH 中转服务，请检查地址、网络和令牌', 'Could not reach the SSH relay. Check its URL, network, and token.');
+        if (error?.code === 4401 || /unauthorized/i.test(message)) return T('SSH 认证被拒绝，请确认私钥是否正确', 'SSH authentication was rejected. Check the private key.');
+        if (error?.code === 4408) return T('SSH 通道握手超时，请重试', 'The SSH channel timed out. Try again.');
+        if (error?.code === 4400) return T('SSH 通道协议异常，请重试', 'The SSH channel protocol failed. Try again.');
+        if (/tcp connection failed/i.test(message)) return T('设备 SSH 端口暂时无法连接', 'The device SSH port is currently unreachable.');
+        if (/WebSocket|websocket|连接中转服务/i.test(message)) return T('SSH 通道暂不可用，请稍后重试', 'The SSH channel is unavailable. Try again shortly.');
         return message || T('未知错误', 'Unknown error');
       }
     
@@ -32670,19 +32618,21 @@
         manualClose = false;
         showError('');
         setBusy(true);
-        setStatus(T('检查连接配置…', 'Validating connection settings…'), 'busy');
+        setStatus(T('正在准备一键连接…', 'Preparing one-click connection…'), 'busy');
     
         try {
           if (!runtime) throw new Error(T('脚本运行组件未加载', 'The userscript runtime did not load.'));
-          const config = saveConfig(false);
+          const config = readConnectionConfig();
           const keyText = getStoredPrivateKey();
           if (!config.relayUrl) {
-            showSettings();
-            throw new Error(T('请先填写 WebSocket 中转地址', 'Enter the WebSocket relay URL first.'));
+            throw new Error(T('SSH 通道暂不可用，请联系维护者', 'The SSH channel is unavailable. Contact the maintainer.'));
           }
           if (!keyText) {
-            showSettings();
-            throw new Error(T('请先选择或粘贴 RSA 私钥，然后点击“保存设置”', 'Choose or paste an RSA private key, then click Save settings.'));
+            starting = false;
+            setBusy(false);
+            setStatus(T('等待选择密钥', 'Waiting for a key'));
+            requestPrivateKey();
+            return;
           }
     
           currentSn = readSnFromPage();
@@ -32696,7 +32646,6 @@
           snValue.textContent = currentSn;
           updateFingerprintUi();
     
-          settings.hidden = true;
           welcome.hidden = true;
           ensureTerminal();
           refreshBodyMode();
@@ -32715,6 +32664,7 @@
             relayUrl: config.relayUrl,
             relayToken: config.relayToken,
             port,
+            host: config.sshHost,
             username: config.username,
             cols,
             rows,
@@ -32782,58 +32732,29 @@
         setStatus(T('已断开', 'Disconnected'));
       }
     
-      async function saveSettings() {
-        try {
-          saveConfig(true);
-          updateFingerprintUi();
-        } catch (error) {
-          showError(friendlyError(error));
-          toast(friendlyError(error), 4200);
-        }
-      }
-    
       $('launcher').addEventListener('click', () => setPanel(true));
       $('closeBtn').addEventListener('click', () => setPanel(false));
-      $('settingsBtn').addEventListener('click', showSettings);
-      $('configBtn').addEventListener('click', showSettings);
-      $('directConnectBtn').addEventListener('click', startConnection);
-      $('backBtn').addEventListener('click', () => {
-        hideSettings();
-        if (terminal) terminal.focus();
+      $('chooseKeyBtn').addEventListener('click', () => {
+        if (getStoredPrivateKey()) startConnection();
+        else requestPrivateKey();
       });
-      $('connectBtn').addEventListener('click', startConnection);
+      $('changeKeyBtn').addEventListener('click', () => {
+        if (connected) disconnectSession();
+        requestPrivateKey();
+      });
+      $('connectBtn').addEventListener('click', () => {
+        if (getStoredPrivateKey()) startConnection();
+        else requestPrivateKey();
+      });
       $('disconnectBtn').addEventListener('click', disconnectSession);
-      $('saveSettingsBtn').addEventListener('click', saveSettings);
-      $('chooseKeyBtn').addEventListener('click', () => keyFileInput.click());
       keyFileInput.addEventListener('change', () => {
         choosePrivateKeyFile().catch(error => {
           keyFileInput.value = '';
           pendingPrivateKey = '';
           updateKeyState();
           showError(friendlyError(error));
+          toast(friendlyError(error), 4200);
         });
-      });
-      privateKeyInput.addEventListener('input', updateKeyState);
-      $('clearKeyBtn').addEventListener('click', () => {
-        GM_deleteValue(KEYS.privateKey);
-        privateKeyInput.value = '';
-        keyFileInput.value = '';
-        pendingPrivateKey = '';
-        updateKeyState();
-        toast(T('已清除本地私钥', 'Saved private key cleared.'));
-      });
-      $('resetFingerprintBtn').addEventListener('click', () => {
-        currentSn = readSnFromPage();
-        const map = getFingerprintMap();
-        if (currentSn && map[currentSn]) {
-          delete map[currentSn];
-          if (Object.keys(map).length) GM_setValue(KEYS.fingerprint, JSON.stringify(map));
-          else GM_deleteValue(KEYS.fingerprint);
-        } else {
-          GM_deleteValue(KEYS.fingerprint);
-        }
-        updateFingerprintUi();
-        toast(T('当前设备的主机指纹已重置，下次连接会重新记录', 'The host fingerprint for this device was reset.'));
       });
       window.addEventListener('resize', fitTerminal);
       document.addEventListener('keydown', event => {
@@ -32843,7 +32764,8 @@
         new ResizeObserver(fitTerminal).observe(terminalHost);
       }
     
-      loadConfigIntoForm();
+      updateKeyState();
+      updateFingerprintUi();
       const previewMode = location.protocol === 'file:' || ['127.0.0.1', 'localhost'].includes(location.hostname);
       if (previewMode) {
         window.__uopWebTerminalV2 = {
@@ -32859,6 +32781,8 @@
           },
           connect: startConnection,
           disconnect: disconnectSession,
+          setTestConnection: config => { testConnectionConfig = { ...config }; },
+          clearPrivateKey: () => { GM_deleteValue(KEYS.privateKey); updateKeyState(); },
           runtimeReady: () => Boolean(runtime?.Ssh?.openSshSession && runtime?.Terminal && runtime?.FitAddon),
           initTerminal: () => { const instance = ensureTerminal(); return { cols: instance.cols, rows: instance.rows }; },
           readSnFromPage,
