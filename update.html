@@ -40,14 +40,13 @@
   <main>
     <div class="eyebrow">SVEAVERKEN USERSCRIPT</div>
     <h1>斯维垦 SN 访问标记脚本</h1>
-    <div class="version">可更新版本：v1.0.99</div>
+    <div class="version">本地可更新版本：v1.1.1</div>
     <p>插件界面现在只提供中文和英文，按 UOP 当前语言自动选择。</p>
-    <a class="install" href="https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@main/sveaverken-sn-marker.user.js?v=1.0.99">安装 / 更新到 v1.0.99</a>
+    <a class="install" href="sveaverken-sn-marker.user.js?v=1.1.1">安装 / 更新到 v1.1.1</a>
 
     <div class="notice">
-      <strong>v1.0.99：</strong><br>修复 SSH 中转对 Cloudflare 二进制 WebSocket 数据的识别，解决“Failed to read the protocol version”连接失败。<br>同时保留自动更新地址与内置中转配置，不需要单独脚本，也不用手动填写地址、令牌或用户名。<br>
-      打开设备详情后，点击右下角“网页终端”；首次点击“选择密钥并连接”，以后点击“下次直接连接”。<br>
-      私钥只通过浏览器文件选择器读取，并保存在 Tampermonkey 本地存储和浏览器内存中。
+      <strong>v1.1.1：</strong><br>移除篡改猴菜单里的“跳到异常列表、打开面板、撤销、清除全部”这四个冗余命令，脚本菜单保持干净。<br>
+      设备访问标记仍只作用于真正的异常列表：只有点击过“设备管理”的设备会整行着色，翻页、多标签页和接口短暂失败都不会误标或误清。
     </div>
 
     <h2>功能开关</h2>
@@ -57,24 +56,22 @@
         <tr><td><code>accessMarker</code></td><td class="status-on">true</td><td>异常设备访问标记、整行颜色、访问面板与访问记录</td></tr>
         <tr><td><code>abnormalJump</code></td><td class="status-on">true</td><td>右下角“异常列表”快捷跳转</td></tr>
         <tr><td><code>mapSummary</code></td><td class="status-on">true</td><td>地图名称、节点和所在国家摘要</td></tr>
-        <tr><td><code>networkLatency</code></td><td>false</td><td>顶部车机网络延迟（已停用，不显示、不轮询）</td></tr>
+        <tr><td><code>networkLatency</code></td><td class="status-on">true</td><td>视频质量栏内的车机网络延迟（每 5 秒刷新）</td></tr>
         <tr><td><code>videoMetrics</code></td><td class="status-on">true</td><td>远程控制实时画面质量、紧邻“紧急停止”定位与 FPS 变色</td></tr>
+        <tr><td><code>videoAutoRecovery</code></td><td class="status-on">true</td><td>无画面时直接重连视频 WebSocket 并刷新接收画面，不切换镜头模式或页面</td></tr>
         <tr><td><code>fillLight</code></td><td class="status-on">true</td><td>补光灯快捷开关</td></tr>
         <tr><td><code>abnormalRecords</code></td><td class="status-on">true</td><td>最近 10 条设备异常及接口读取</td></tr>
         <tr><td><code>repairRecords</code></td><td class="status-on">true</td><td>维保记录及接口读取</td></tr>
         <tr><td><code>operationRecords</code></td><td class="status-on">true</td><td>当前设备最近 10 条操作记录及接口读取</td></tr>
         <tr><td><code>videoPreview</code></td><td class="status-on">true</td><td>设备异常右侧“查看视频”、视频预览与当前视频下载</td></tr>
         <tr><td><code>portAlarmCopy</code></td><td class="status-on">true</td><td>设备异常行内的“开端口复制告警”按钮与接口读取</td></tr>
-        <tr><td><code>webTerminal</code></td><td class="status-on">true</td><td>浏览器内 SSH 终端、设备 SN 识别、开端口与内置中转连接</td></tr>
+        <tr><td><code>webTerminal</code></td><td>false</td><td>浏览器内 SSH 终端（当前隐藏，代码保留）</td></tr>
       </tbody>
     </table>
 
-    <h2>内置 SSH 终端</h2>
+    <h2>当前改动</h2>
     <div class="notice">
-      <strong>使用方式：</strong><br>
-      打开具体设备详情页，点击右下角“网页终端”。首次使用只需点击“选择密钥并连接”，从文件选择器中选择无口令 RSA 私钥；以后直接点击“下次直接连接”。需要换密钥时，点击不显眼的“更换密钥”。<br>
-      中转地址、令牌、固定用户名和设备主机均已内置，无需填写或部署。<br>
-      私钥只在浏览器文件选择器中选择，不写入页面正文、<code>localStorage</code>或日志，并由浏览器在本地完成加密。若开启 Tampermonkey 云同步，请确认是否要同步该私钥。
+      访问标记只给真正点击过“设备管理”的异常设备整行着色。设备是否消失由完整异常列表判断，不再用当前页 DOM 推断；翻页、多个标签页和接口短暂失败都不会误清记录。篡改猴菜单中不再注册额外命令，所有操作继续使用页面内控件。
     </div>
 
     <h2>修改方法</h2>
@@ -82,15 +79,16 @@
   accessMarker: true,    // 例如关闭访问标记：false
   abnormalJump: true,
   mapSummary: true,
-  networkLatency: false,
+  networkLatency: true,
   videoMetrics: true,
+  videoAutoRecovery: true,
   fillLight: true,
   abnormalRecords: true,
   repairRecords: true,
   operationRecords: true,
   videoPreview: true,
   portAlarmCopy: true,
-  webTerminal: true
+  webTerminal: false
 });</pre>
 
     <div class="keep">
@@ -99,7 +97,7 @@
     </div>
 
     <ol>
-      <li>点击“安装 / 更新到 v1.0.99”。</li>
+      <li>点击“安装 / 更新到 v1.1.1”。</li>
       <li>在篡改猴安装页确认更新。</li>
       <li>切换 UOP 语言后刷新页面，插件界面将按中文 / 英文重新显示。</li>
       <li>需要关闭功能时，在脚本顶部修改对应开关，保存后刷新斯维垦页面。</li>
@@ -107,15 +105,8 @@
 
     <p class="rollback">
       如需回滚，可安装上一版：
-      <a href="https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@main/sveaverken-sn-marker-v1.0.98.user.js">v1.0.98 备份脚本</a>。
+      <a href="sveaverken-sn-marker-v1.0.111.user.js">v1.0.111 备份脚本</a>。
     </p>
   </main>
 </body>
 </html>
-
-
-
-
-
-
-

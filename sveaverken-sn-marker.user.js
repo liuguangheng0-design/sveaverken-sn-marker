@@ -1,20 +1,19 @@
 // ==UserScript==
 // @name         斯维垦设备 SN 访问标记
 // @namespace    https://sveaverken-sn-marker.local/
-// @version      1.0.99
+// @version      1.1.1
 // @updateURL    https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@main/sveaverken-sn-marker.user.js
 // @downloadURL  https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@main/sveaverken-sn-marker.user.js
 // @homepageURL  https://github.com/liuguangheng0-design/sveaverken-sn-marker
-// @description  提供设备访问标记、异常快捷跳转、地图摘要、实时画面质量、补光灯、告警/维保/操作记录、视频预览与下载、端口告警复制和浏览器内 SSH 终端；顶部 FEATURE_FLAGS 可逐项开关。
+// @description  提供设备访问标记、异常快捷跳转、地图摘要、实时画面质量与网络延迟、补光灯、告警/维保/操作记录、视频预览与下载、端口告警复制；顶部 FEATURE_FLAGS 可逐项开关。
 // @match        https://sveaverken-saas-operate-ne.sveaverken.com/*
 // @match        https://uop-ne.sveaverken.com/*
-// @run-at       document-idle
+// @run-at       document-start
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_deleteValue
 // @grant        GM_addStyle
 // @grant        GM_addValueChangeListener
-// @grant        GM_registerMenuCommand
 // @grant        GM_setClipboard
 // @grant        GM_download
 // @grant        unsafeWindow
@@ -23,7 +22,140 @@
 (() => {
   'use strict';
 
-  const SCRIPT_VERSION = '1.0.99';
+  // ===== EARLY VIDEO WEBSOCKET CAPTURE =====
+  // Capture the native camera socket before Vue mounts. Recovery uses the exact
+  // original URL and the native page-realm WebSocket, then writes incoming JPEG
+  // frames directly to the live `.video-img` node. It never clicks a camera mode.
+  const EARLY_VIDEO_SOCKET_CAPTURE_KEY = '__sveaverkenVideoSocketCaptureV2';
+  (() => {
+    const pageWindow = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+    if (!pageWindow || pageWindow[EARLY_VIDEO_SOCKET_CAPTURE_KEY]) return;
+    const NativeWebSocket = pageWindow.WebSocket;
+    if (typeof NativeWebSocket !== 'function') return;
+
+    const capturedBySn = Object.create(null);
+    let latest = null;
+
+    function parseCameraSocketUrl(value) {
+      const raw = String(value || '');
+      let parsedUrl;
+      try {
+        parsedUrl = new URL(raw);
+      } catch {
+        return null;
+      }
+      if (!/\/ws\/?$/i.test(parsedUrl.pathname)) return null;
+
+      const query = raw.slice(raw.indexOf('?') + 1);
+      if (!query) return null;
+      const candidates = [query];
+      let decoded = query;
+      for (let index = 0; index < 2; index += 1) {
+        try {
+          const next = decodeURIComponent(decoded);
+          if (next === decoded) break;
+          decoded = next;
+          candidates.push(decoded);
+        } catch {
+          break;
+        }
+      }
+
+      let params = null;
+      for (const candidate of candidates) {
+        try {
+          const parsed = JSON.parse(candidate);
+          if (parsed && typeof parsed === 'object') {
+            params = parsed;
+            break;
+          }
+        } catch {}
+      }
+
+      let sn = String(params && (params.clientSn || params.deviceSn) || '').trim().toUpperCase();
+      if (!sn) {
+        const match = decoded.match(/"(?:clientSn|deviceSn)"\s*:\s*"([^"]+)"/i);
+        sn = match ? match[1].trim().toUpperCase() : '';
+      }
+      if (!sn) return null;
+
+      return {
+        sn,
+        url: raw,
+        clientSn: String(params && (params.clientSn || params.deviceSn) || sn).trim(),
+        deviceType: params && params.deviceType,
+        clientType: params && params.clientType,
+        capturedAt: Date.now(),
+        latestFrameAt: 0,
+        latestFrame: null
+      };
+    }
+
+    const bridge = {
+      version: '1.1.1',
+      get(sn) {
+        const entry = capturedBySn[String(sn || '').trim().toUpperCase()] || null;
+        return entry ? { ...entry } : null;
+      },
+      latest() {
+        return latest ? { ...latest } : null;
+      },
+      recordFrame(sn, data) {
+        const entry = capturedBySn[String(sn || '').trim().toUpperCase()];
+        if (!entry) return;
+        entry.latestFrame = data;
+        entry.latestFrameAt = Date.now();
+      },
+      getLatestFrame(sn) {
+        const entry = capturedBySn[String(sn || '').trim().toUpperCase()];
+        return entry && entry.latestFrame ? entry.latestFrame : null;
+      },
+      open(url) {
+        return new NativeWebSocket(url);
+      }
+    };
+
+    try {
+      Object.defineProperty(pageWindow, EARLY_VIDEO_SOCKET_CAPTURE_KEY, {
+        value: bridge,
+        configurable: false,
+        enumerable: false,
+        writable: false
+      });
+    } catch {
+      return;
+    }
+
+    let CapturingWebSocket;
+    try {
+      CapturingWebSocket = new Proxy(NativeWebSocket, {
+        construct(target, args, newTarget) {
+          const info = parseCameraSocketUrl(args && args[0]);
+          const actualTarget = newTarget === CapturingWebSocket ? target : newTarget;
+          const socket = Reflect.construct(target, args, actualTarget);
+          if (info) {
+            capturedBySn[info.sn] = info;
+            latest = info;
+            try {
+              socket.addEventListener('message', event => bridge.recordFrame(info.sn, event.data));
+            } catch {}
+          }
+          return socket;
+        }
+      });
+      pageWindow.WebSocket = CapturingWebSocket;
+    } catch {
+      try { delete pageWindow[EARLY_VIDEO_SOCKET_CAPTURE_KEY]; } catch {}
+    }
+  })();
+  // ===== END EARLY VIDEO WEBSOCKET CAPTURE =====
+})();
+
+(() => {
+  'use strict';
+
+  function initializePlugin() {
+  const SCRIPT_VERSION = '1.1.1';
 
   // ===== 功能开关 =====
   // true = 开启，false = 关闭。修改后保存脚本并刷新斯维垦页面即可生效。
@@ -32,15 +164,16 @@
     accessMarker: true,   // 异常设备访问标记、颜色面板、访问记录
     abnormalJump: true,   // 右下角“异常列表”快捷跳转
     mapSummary: true,     // 地图名称、节点、所在国家摘要
-    networkLatency: false, // 顶部网络延迟（默认关闭，不再显示或轮询）
-    videoMetrics: true,   // 远程控制实时画面质量（帧率、帧间隔）
+    networkLatency: true, // 视频指标栏内的车机网络延迟
+    videoMetrics: true,   // 远程控制实时画面质量（帧率、帧间隔、网络延迟）
+    videoAutoRecovery: true, // 首次进入远程控制时画面未加载，直接重连视频 WebSocket 并刷新接收画面
     fillLight: true,      // 补光灯快捷控制
     abnormalRecords: true,// 最近 10 条设备异常及接口读取
     repairRecords: true,  // 维保记录及接口读取
     operationRecords: true, // 最近 10 条设备操作记录及接口读取
     videoPreview: true,   // 设备异常右侧“查看视频”
     portAlarmCopy: true,   // 设备异常行内“开端口复制告警”按钮
-    webTerminal: true     // 浏览器内 SSH 终端（私钥仅保存在 Tampermonkey 本地）
+    webTerminal: false    // 浏览器内 SSH 终端（当前隐藏，私钥仅保存在 Tampermonkey 本地）
   });
 
   const APP_ORIGIN = 'https://sveaverken-saas-operate-ne.sveaverken.com';
@@ -76,7 +209,6 @@
     '再点一次确认': 'Click again to confirm',
     '设备访问标记': 'Device access marks',
     '访问标记': 'Access marks',
-    '打开设备访问标记面板': 'Open device access marker panel',
     '异常列表': 'Alarm list',
     '跳到异常列表并刷新': 'Jump to alarm list and refresh',
     '一键跳转并刷新': 'Jump & refresh',
@@ -92,7 +224,8 @@
     '接收正常': 'Receiving normally',
     '帧率': 'FPS',
     '到帧间隔': 'Frame gap',
-    '网络延迟：': 'Network latency: ',
+    '到帧间隔：': 'Frame gap:',
+    '网络延迟：': 'Network latency:',
     '补光灯快捷控制': 'Fill-light quick control',
     '准备中…': 'Preparing…',
     '正在准备补光灯控制': 'Preparing fill-light control',
@@ -509,11 +642,19 @@
   const OPERATION_RECORD_API_PATH = '/ahgw/admin/push/device/operationlog/list';
   const OPERATION_RECORD_LIMIT = 10;
   const DEVICE_INFO_API_PATH = '/ahgw/admin/devicePush/getDeviceInfoBySn';
+  const ABNORMAL_DEVICE_API_PATH = '/ahgw/admin/devicePush/getDeviceInfoList';
+  const ABNORMAL_DEVICE_PAGE_SIZE = 100;
+  const ABNORMAL_DEVICE_SNAPSHOT_REFRESH_MS = 15 * 1000;
+  const ABNORMAL_DEVICE_SNAPSHOT_RETRY_MS = 5 * 1000;
   const NETWORK_LATENCY_REFRESH_MS = 5 * 1000;
   const VIDEO_METRICS_SAMPLE_MS = 5 * 1000;
   const VIDEO_METRICS_REFRESH_MS = 1000;
   const VIDEO_METRICS_UNSTABLE_AFTER_MS = 1000;
   const VIDEO_METRICS_STALLED_AFTER_MS = 3000;
+  const VIDEO_AUTO_RECOVERY_GRACE_MS = 8 * 1000;
+  const VIDEO_AUTO_RECOVERY_RETRY_GAP_MS = 12 * 1000;
+  const VIDEO_AUTO_RECOVERY_MAX_ATTEMPTS = 3;
+  const VIDEO_AUTO_RECOVERY_CONNECT_TIMEOUT_MS = 7 * 1000;
   const ALARM_VIDEO_SEARCH_TTL_MS = 2 * 60 * 1000;
   const ALARM_VIDEO_RANGE_MINUTES = 10;
   const ALARM_VIDEO_LOG_PATH = '/videoLog';
@@ -549,13 +690,6 @@
         // Marker functionality still works without the custom styling.
       }
     },
-    registerMenuCommand(label, callback) {
-      try {
-        if (typeof GM_registerMenuCommand === 'function') GM_registerMenuCommand(label, callback);
-      } catch {
-        // Menu commands are optional.
-      }
-    },
     addValueChangeListener(name, callback) {
       try {
         if (typeof GM_addValueChangeListener === 'function') GM_addValueChangeListener(name, callback);
@@ -567,6 +701,8 @@
 
   pluginLocale = detectBusinessPluginLocale();
   document.documentElement.dataset.sveavPluginLocale = pluginLocale;
+  document.documentElement.dataset.sveavVersion = SCRIPT_VERSION;
+  console.info('[SVEAV] v' + SCRIPT_VERSION + ' loaded');
 
   let visited = normalizeVisited(gm.get(KEYS.visited, {}));
   let settings = normalizeSettings(gm.get(KEYS.settings, DEFAULT_SETTINGS));
@@ -592,12 +728,33 @@
   let videoMetricsLastFrameAt = 0;
   let videoMetricsLastFrameSrc = '';
   let videoMetricsLastGapMs = 0;
+  const videoAutoRecoveryState = {
+    sn: '',
+    missingSince: 0,
+    attempts: 0,
+    lastAttemptAt: 0,
+    recovering: false,
+    socket: null,
+    connectTimer: null,
+    objectUrl: '',
+    recoveryImage: null
+  };
   const faultRecordStates = new Map();
   const repairRecordStates = new Map();
   const operationRecordStates = new Map();
   const faultRecordExpandedSns = new Set();
   const networkLatencyStates = new Map();
   let alarmVideoSearchRunning = false;
+  const abnormalDeviceSnapshot = {
+    sns: null,
+    count: null,
+    requestedAt: 0,
+    fetchedAt: 0,
+    promise: null,
+    lastErrorAt: 0,
+    error: null
+  };
+  let abnormalSnapshotRefreshTimer = null;
 
   captureNavigationContext();
 
@@ -1034,7 +1191,16 @@
       .sort((a, b) => (Date.parse(b[1].lastAt) || 0) - (Date.parse(a[1].lastAt) || 0));
   }
 
-  function saveVisited() {
+  function readLatestVisited() {
+    return normalizeVisited(gm.get(KEYS.visited, {}));
+  }
+
+  function readLatestManagedWatches() {
+    return normalizeManagedWatches(gm.get(KEYS.managed, {}));
+  }
+
+  function saveVisited(value = visited) {
+    visited = normalizeVisited(value);
     gm.set(KEYS.visited, visited);
   }
 
@@ -1042,52 +1208,178 @@
     gm.set(KEYS.settings, settings);
   }
 
-  function saveManagedWatches() {
+  function saveManagedWatches(value = managedWatches) {
+    managedWatches = normalizeManagedWatches(value);
     gm.set(KEYS.managed, managedWatches);
   }
 
-  function rememberManagedWatch(sn) {
-    const total = visibleRecordTotal();
-    managedWatches[sn] = {
-      at: new Date().toISOString(),
-      total: Number.isFinite(total) ? total : null
+  function rememberManagedWatch(sn, at = new Date().toISOString(), total = visibleRecordTotal()) {
+    const normalized = normalizeSn(sn);
+    if (!isLikelySn(normalized)) return;
+
+    // Each tab must merge the latest Tampermonkey value before writing. Writing
+    // this tab's old in-memory object used to erase visits made in another tab.
+    const latest = readLatestManagedWatches();
+    const numericTotal = Number(total);
+    latest[normalized] = {
+      at: typeof at === 'string' && Number.isFinite(Date.parse(at)) ? at : new Date().toISOString(),
+      total: Number.isFinite(numericTotal) && numericTotal >= 0 ? numericTotal : null
     };
-    saveManagedWatches();
+    managedWatches = latest;
+    gm.set(KEYS.managed, managedWatches);
   }
 
-  function reconcileManagedWatches() {
-    const total = visibleRecordTotal();
-    if (!Number.isFinite(total)) return false;
+  function extractAbnormalDevicePage(result) {
+    if (!result || typeof result !== 'object' || Array.isArray(result)) {
+      throw new Error(tr('异常设备接口返回格式异常', 'Unexpected abnormal-device response'));
+    }
+    const rawCount = result.count ?? result.totalCount ?? result.total;
+    const count = Number(rawCount);
+    const rows = Array.isArray(result.data)
+      ? result.data
+      : (Array.isArray(result.list) ? result.list : (Array.isArray(result.records) ? result.records : null));
+    if (!Number.isInteger(count) || count < 0 || !rows) {
+      throw new Error(tr('异常设备接口缺少总数或列表', 'Abnormal-device response has no total or list'));
+    }
+    return { count, rows };
+  }
 
-    let visitedChanged = false;
-    let watchesChanged = false;
-    for (const [sn, watch] of Object.entries(managedWatches)) {
-      // 清理没有访问记录的孤立监控项。
-      if (!visited[sn]) {
-        delete managedWatches[sn];
-        watchesChanged = true;
-        continue;
+  async function fetchAllAbnormalDeviceSns() {
+    const sns = new Set();
+    let expectedCount = null;
+    let pageNo = 1;
+
+    while (pageNo <= 100) {
+      const result = await postAlarmActionApi(ABNORMAL_DEVICE_API_PATH, {
+        productModel: 7,
+        selfData: 0,
+        pageNo,
+        pageSize: ABNORMAL_DEVICE_PAGE_SIZE,
+        deviceException: 1
+      });
+      const page = extractAbnormalDevicePage(result);
+
+      if (expectedCount === null) {
+        expectedCount = page.count;
+      } else if (expectedCount !== page.count) {
+        throw new Error(tr('异常设备总数在读取过程中发生变化', 'Abnormal-device total changed while loading'));
       }
 
-      const stillVisible = Boolean(findDeviceRowBySn(sn));
-      if (watch.total != null && total < watch.total && !stillVisible) {
-        // 曾访问过的异常设备已从结果中消失。清除标记记录，
-        // 即使它以后再次进入异常列表，也保持未标记状态。
-        delete visited[sn];
-        delete managedWatches[sn];
-        visitedChanged = true;
-        watchesChanged = true;
-        continue;
+      for (const item of page.rows) {
+        const sn = normalizeSn(item && (item.deviceSn || item.sn || item.clientSn));
+        if (isLikelySn(sn)) sns.add(sn);
       }
 
-      if (stillVisible && watch.total !== total) {
-        watch.total = total;
-        watchesChanged = true;
-      }
+      if (expectedCount === 0 || sns.size >= expectedCount || page.rows.length === 0) break;
+      pageNo += 1;
     }
 
-    if (visitedChanged) saveVisited();
-    if (watchesChanged) saveManagedWatches();
+    if (expectedCount === null) {
+      throw new Error(tr('未能读取异常设备总数', 'Could not read the abnormal-device total'));
+    }
+    if (sns.size !== expectedCount) {
+      throw new Error(tr(
+        `异常设备列表不完整（${sns.size}/${expectedCount}）`,
+        `Abnormal-device list is incomplete (${sns.size}/${expectedCount})`
+      ));
+    }
+    return { sns, count: expectedCount };
+  }
+
+  function scheduleAbnormalSnapshotRefresh() {
+    if (abnormalSnapshotRefreshTimer || !abnormalFilterActive) return;
+    abnormalSnapshotRefreshTimer = window.setTimeout(async () => {
+      abnormalSnapshotRefreshTimer = null;
+      if (!abnormalFilterActive) return;
+      await requestAbnormalDeviceSnapshot();
+      if (abnormalFilterActive) scheduleAbnormalSnapshotRefresh();
+    }, ABNORMAL_DEVICE_SNAPSHOT_REFRESH_MS);
+  }
+
+  function requestAbnormalDeviceSnapshot({ force = false } = {}) {
+    if (!FEATURE_FLAGS.accessMarker) return null;
+    if (abnormalDeviceSnapshot.promise) return abnormalDeviceSnapshot.promise;
+
+    const now = Date.now();
+    const fresh = abnormalDeviceSnapshot.sns &&
+      now - abnormalDeviceSnapshot.fetchedAt < ABNORMAL_DEVICE_SNAPSHOT_REFRESH_MS;
+    if (!force && fresh) return Promise.resolve(abnormalDeviceSnapshot);
+    if (!force && abnormalDeviceSnapshot.lastErrorAt &&
+        now - abnormalDeviceSnapshot.lastErrorAt < ABNORMAL_DEVICE_SNAPSHOT_RETRY_MS) {
+      return null;
+    }
+
+    // Access records created after this timestamp are protected until the next
+    // full snapshot. This avoids deleting a click made while a request is open.
+    abnormalDeviceSnapshot.requestedAt = now;
+    const promise = fetchAllAbnormalDeviceSns()
+      .then(({ sns, count }) => {
+        abnormalDeviceSnapshot.sns = sns;
+        abnormalDeviceSnapshot.count = count;
+        abnormalDeviceSnapshot.fetchedAt = Date.now();
+        abnormalDeviceSnapshot.error = null;
+        reconcileManagedWatches(abnormalDeviceSnapshot);
+        scheduleApply();
+        return abnormalDeviceSnapshot;
+      })
+      .catch(error => {
+        // A failed or partial API response must never clear any marker.
+        abnormalDeviceSnapshot.lastErrorAt = Date.now();
+        abnormalDeviceSnapshot.error = error;
+        console.warn('[SVEAV] abnormal device snapshot failed', error);
+        return abnormalDeviceSnapshot;
+      })
+      .finally(() => {
+        abnormalDeviceSnapshot.promise = null;
+        if (abnormalFilterActive) scheduleAbnormalSnapshotRefresh();
+      });
+
+    abnormalDeviceSnapshot.promise = promise;
+    return promise;
+  }
+
+  function reconcileManagedWatches(snapshot = abnormalDeviceSnapshot) {
+    if (!snapshot || !(snapshot.sns instanceof Set) || !snapshot.fetchedAt) return false;
+
+    // Merge both stores after the network request. Another tab may have added
+    // records while this snapshot was loading.
+    const latestVisited = readLatestVisited();
+    const latestWatches = readLatestManagedWatches();
+    const candidateSns = new Set([
+      ...Object.keys(latestVisited),
+      ...Object.keys(latestWatches)
+    ]);
+    let visitedChanged = false;
+    let watchesChanged = false;
+
+    for (const sn of candidateSns) {
+      const entry = latestVisited[sn];
+      const watch = latestWatches[sn];
+
+      if (!entry) {
+        if (watch) {
+          delete latestWatches[sn];
+          watchesChanged = true;
+        }
+        continue;
+      }
+
+      const accessedAt = Date.parse((watch && watch.at) || entry.lastAt) || 0;
+      if (accessedAt >= snapshot.requestedAt) continue;
+      if (snapshot.sns.has(sn)) continue;
+
+      // The full abnormal list proves this device is gone. Remove both records
+      // so a later reappearance starts unmarked again.
+      delete latestVisited[sn];
+      if (watch) delete latestWatches[sn];
+      visitedChanged = true;
+      watchesChanged = Boolean(watch) || watchesChanged;
+    }
+
+    visited = latestVisited;
+    managedWatches = latestWatches;
+    if (watchesChanged) gm.set(KEYS.managed, managedWatches);
+    if (visitedChanged) gm.set(KEYS.visited, visited);
     return visitedChanged;
   }
 
@@ -1764,7 +2056,10 @@
   function isRemoteControlTabActive() {
     const tabs = [...document.querySelectorAll('.tab-item')]
       .filter(element => element.getClientRects().length);
-    if (tabs.length === 0) return mapShowIsVisible(readMapShowElement());
+    if (tabs.length === 0) {
+      const mapShow = readMapShowElement();
+      return Boolean(mapShow && mapShow.getClientRects().length);
+    }
     return tabs.some(element =>
       element.classList.contains('active') && nativeTextMatches(compactText(element), NATIVE_LABELS.remoteControl)
     );
@@ -1841,60 +2136,80 @@
     gm.set(KEYS.mapSummaries, mapSummaries);
   }
 
-  function mapSummaryFallbackHost() {
-    return document.querySelector('.wrap > .top') ||
-      document.querySelector('.page-wrap') ||
-      document.body;
-  }
-
-  function mapShowIsVisible(mapShow) {
-    if (!mapShow || !mapShow.isConnected || !mapShow.getClientRects().length) return false;
-    const style = window.getComputedStyle(mapShow);
-    return style.display !== 'none' && style.visibility !== 'hidden';
-  }
-
-  function attachMapSummary(summary, mapShow) {
-    const inline = Boolean(mapShow && mapShowIsVisible(mapShow));
-    summary.classList.toggle('sveav-map-summary-fallback', !inline);
-
-    if (inline) {
-      if (
-        summary.parentElement !== mapShow.parentElement ||
-        summary.previousElementSibling !== mapShow
-      ) {
-        mapShow.insertAdjacentElement('afterend', summary);
-      }
-      return true;
+  function setMapSummaryStyle(summary, property, value) {
+    if (summary.style.getPropertyValue(property) !== value) {
+      summary.style.setProperty(property, value);
     }
+  }
 
-    // 远程控制内的手动模式会卸载或隐藏“显示地图”所在区域。
-    // 此时把摘要移到详情页顶部；任务管理、路径管理等标签由调用方直接隐藏。
-    const host = mapSummaryFallbackHost();
-    if (!host) return false;
-    const tabWrap = host.classList.contains('top')
-      ? [...host.children].find(child => child.classList && child.classList.contains('tab-wrap'))
-      : null;
+  function mapSummaryAnchor() {
+    const workPath = [...document.querySelectorAll('.work-path')]
+      .find(element => element.getClientRects().length);
+    if (!workPath) return null;
+
+    const header = workPath.querySelector('.card-header');
+    const title = header && header.querySelector('.card-title');
+    if (!header || !title || !header.getClientRects().length) return null;
+    return { header, title };
+  }
+
+  function clearLegacyMapSummaryPosition(summary) {
+    // Older versions positioned the summary with inline fixed coordinates.
+    // Remove every positioning remnant so the current inline layout always wins.
+    ['position', 'left', 'top', 'right', 'bottom', 'transform', 'z-index']
+      .forEach(property => summary.style.removeProperty(property));
+    delete summary.dataset.sveavPositionSn;
+    delete summary.dataset.sveavPositionViewport;
+    delete summary.dataset.sveavScrollHidden;
+  }
+
+  function attachMapSummary(summary) {
+    if (!document.body) return false;
+    const anchor = mapSummaryAnchor();
+    if (!anchor) return false;
+
+    clearLegacyMapSummaryPosition(summary);
+    summary.hidden = false;
+    summary.removeAttribute('aria-hidden');
+
+    // 摘要作为“作业路径”标题同一行的普通内容，随该卡片自然滚动，
+    // 不再使用 fixed 浮层，也不会插入地图名称行或影响地图下拉。
     if (
-      summary.parentElement !== host ||
-      summary.nextElementSibling !== (tabWrap || null)
+      summary.parentElement !== anchor.header ||
+      summary.previousElementSibling !== anchor.title
     ) {
-      host.insertBefore(summary, tabWrap || null);
+      anchor.title.insertAdjacentElement('afterend', summary);
     }
+    setMapSummaryStyle(summary, 'visibility', 'visible');
     return true;
   }
 
   function renderMapSummary(summary, mapName, nodeNumber, country) {
-    const signature = `${mapName}\u0000${nodeNumber}\u0000${country}`;
-    if (summary.dataset.sveavSummarySignature === signature) return;
+    // Plain-text revision: no copy button or click behavior. Selecting the text
+    // with the mouse and using the browser's normal copy command still works.
+    const signature = `${mapName}\u0000${nodeNumber}\u0000${country}\u0000plain-v3`;
+    if (
+      summary.dataset.sveavSummarySignature === signature &&
+      summary.dataset.sveavPlainSummary === 'v3'
+    ) {
+      return;
+    }
 
-    const locationPart = document.createElement('strong');
-    locationPart.textContent = tr(
+    const locationText = tr(
       `地图名称：${mapName}｜节点：${nodeNumber} —`,
       `Map name: ${mapName} | Node: ${nodeNumber} —`
     );
+    const countryText = tr(`所在国家：${country}`, `Country: ${country}`);
+    const locationPart = document.createElement('strong');
+    locationPart.textContent = locationText;
     const countryPart = document.createElement('strong');
-    countryPart.textContent = tr(`所在国家：${country}`, `Country: ${country}`);
+    countryPart.textContent = countryText;
+
+    summary.removeAttribute('role');
+    summary.removeAttribute('tabindex');
+    summary.removeAttribute('title');
     summary.replaceChildren(locationPart, countryPart);
+    summary.dataset.sveavPlainSummary = 'v3';
     summary.dataset.sveavSummarySignature = signature;
   }
 
@@ -1909,41 +2224,68 @@
     // The summary belongs only to the remote-control tab. It must disappear
     // while task/path/parameter/settings tabs are active and return on switch back.
     if (!isRemoteControlTabActive()) {
-      if (summary) summary.hidden = true;
+      if (summary) {
+        summary.hidden = true;
+        clearLegacyMapSummaryPosition(summary);
+      }
       return;
     }
 
     if (!context) {
-      if (summary) summary.hidden = true;
+      if (summary && !summary.hidden) summary.hidden = true;
       return;
+    }
+
+    if (summary && summary.dataset.sveavPlainSummary !== 'v3') {
+      // Replace a previously clickable summary so its old event listeners are
+      // discarded together with the element.
+      summary.remove();
+      summary = null;
+    }
+    if (!summary) {
+      summary = document.createElement('span');
+      summary.className = 'sveav-map-summary';
+      summary.dataset.sveavPlainSummary = 'v3';
+    }
+    if (summary.dataset.sveavSn !== context.sn) {
+      summary.dataset.sveavSn = context.sn;
+      delete summary.dataset.sveavMapName;
+      delete summary.dataset.sveavNodeNumber;
+      delete summary.dataset.sveavCountry;
+      delete summary.dataset.sveavSummarySignature;
+      clearLegacyMapSummaryPosition(summary);
     }
 
     const saved = mapSummaries[context.sn] || {};
     const mapShow = readMapShowElement();
     const liveMapName = readMapName(mapShow);
     const liveNodeNumber = readActiveStepNumber();
-    const country = normalizeSummaryText(context.country || saved.country || '');
-    const mapName = normalizeSummaryText(liveMapName || saved.mapName || '');
-    const nodeNumber = normalizeMapNodeNumber(liveNodeNumber || saved.nodeNumber || '');
+    const country = normalizeSummaryText(
+      context.country || saved.country || summary.dataset.sveavCountry || ''
+    );
+    const mapName = normalizeSummaryText(
+      liveMapName || saved.mapName || summary.dataset.sveavMapName || ''
+    );
+    const nodeNumber = normalizeMapNodeNumber(
+      liveNodeNumber || saved.nodeNumber || summary.dataset.sveavNodeNumber || ''
+    );
 
-    // 远程控制内切换手动模式时，页面会短暂清空地图名称和当前节点；
-    // 优先采用实时值，缺失的字段回退到该 SN 上次保存的摘要，不能因此隐藏。
+    // 手动模式切换时平台会短暂清空地图名称和节点。依次使用实时值、该 SN
+    // 的持久缓存和当前浮层快照，避免摘要闪没或被空白值覆盖。
     if (!country || !mapName || !nodeNumber) {
-      if (summary) summary.hidden = true;
+      if (!summary.hidden) summary.hidden = true;
       return;
     }
-
-    if (!summary) {
-      summary = document.createElement('span');
-      summary.className = 'sveav-map-summary';
-    }
+    summary.dataset.sveavMapName = mapName;
+    summary.dataset.sveavNodeNumber = nodeNumber;
+    summary.dataset.sveavCountry = country;
 
     renderMapSummary(summary, mapName, nodeNumber, country);
-    if (!attachMapSummary(summary, mapShow)) {
+    summary.hidden = false;
+    if (!attachMapSummary(summary)) {
       summary.hidden = true;
       return;
     }
-    summary.hidden = false;
 
     // 只有实时字段齐全时才刷新持久化记录，避免页面切换期间的空白值覆盖旧数据。
     if (liveMapName && liveNodeNumber) {
@@ -2106,21 +2448,8 @@
     ) || null;
   }
 
-  function updateNetworkLatencyDisplay() {
-    if (!FEATURE_FLAGS.networkLatency) {
-      document.querySelectorAll('.sveav-network-latency').forEach(element => element.remove());
-      return;
-    }
-    if (!isRemoteControlTabActive()) {
-      document.querySelectorAll('.sveav-network-latency').forEach(element => element.remove());
-      return;
-    }
-
-    const actionTitle = findDeviceEscapeActionTitle();
-    if (!actionTitle) {
-      document.querySelectorAll('.sveav-network-latency').forEach(element => element.remove());
-      return;
-    }
+  function resolveNetworkLatencyDisplay() {
+    if (!FEATURE_FLAGS.networkLatency) return { sn: '', value: '', error: '' };
 
     const liveLatency = readCurrentNetworkLatency();
     const currentSn = currentNetworkLatencySn();
@@ -2142,49 +2471,11 @@
       || (cached && cached.value)
       || '';
 
-    const statusButton = [...actionTitle.querySelectorAll('button')].find(button =>
-      nativeTextMatches(compactText(button), NATIVE_LABELS.enabledState)
-      || nativeTextMatches(compactText(button), NATIVE_LABELS.disabledState)
-    ) || null;
-
-    document.querySelectorAll('.sveav-network-latency').forEach(element => {
-      if (element.parentElement !== actionTitle) element.remove();
-    });
-
-    let latency = actionTitle.querySelector(':scope > .sveav-network-latency');
-    if (!latency) {
-      latency = document.createElement('span');
-      latency.className = 'sveav-network-latency';
-
-      const label = document.createElement('span');
-      label.className = 'sveav-network-latency-label';
-      label.textContent = tr('网络延迟：');
-
-      const value = document.createElement('strong');
-      value.className = 'sveav-network-latency-value';
-
-      latency.append(label, value);
-    }
-
-    // Put it immediately after the “已开启/已关闭” button.
-    const anchor = statusButton || actionTitle.lastElementChild;
-    if (latency.parentElement !== actionTitle || latency.previousElementSibling !== anchor) {
-      if (anchor && anchor !== latency) anchor.insertAdjacentElement('afterend', latency);
-      else actionTitle.append(latency);
-    }
-
-    latency.classList.remove('sveav-network-latency-empty');
-    applyNetworkLatencyTone(latency, displayValue);
-    latency.title = displayValue
-      ? tr('从设备详情接口实时读取车机端网络延迟，每 5 秒刷新', 'Live vehicle network latency from the device API, refreshed every 5 seconds')
-      : (apiState && apiState.error
-        ? tr(`网络延迟暂时读取失败：${apiState.error}`, `Network latency is temporarily unavailable: ${apiState.error}`)
-        : tr('正在从设备详情接口读取网络延迟', 'Reading network latency from the device API'));
-
-    const value = latency.querySelector('.sveav-network-latency-value');
-    const nextValue = displayValue ? `${displayValue} ms` : '--';
-    if (value && value.textContent !== nextValue) value.textContent = nextValue;
-    if (!displayValue) latency.classList.add('sveav-network-latency-empty');
+    return {
+      sn: currentSn,
+      value: displayValue,
+      error: apiState && apiState.error ? apiState.error : ''
+    };
   }
 
   function findVideoMetricsEmergencyButton() {
@@ -2209,6 +2500,248 @@
       const rightRect = right.getBoundingClientRect();
       return (rightRect.width * rightRect.height) - (leftRect.width * leftRect.height);
     })[0];
+  }
+
+  function visibleDetailTabs() {
+    return [...document.querySelectorAll('.tab-item')]
+      .filter(element => element.getClientRects().length > 0);
+  }
+
+  function findVisibleDetailTab(aliases) {
+    return visibleDetailTabs().find(element =>
+      nativeTextMatches(compactText(element), aliases)
+    ) || null;
+  }
+
+  function getCapturedVideoSocket(sn) {
+    try {
+      const pageWindow = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+      const bridge = pageWindow && pageWindow[EARLY_VIDEO_SOCKET_CAPTURE_KEY];
+      const captured = bridge && typeof bridge.get === 'function' ? bridge.get(sn) : null;
+      return captured && captured.url ? captured : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function releaseVideoRecoveryFrame() {
+    if (videoAutoRecoveryState.recoveryImage?.isConnected) {
+      videoAutoRecoveryState.recoveryImage.remove();
+    }
+    videoAutoRecoveryState.recoveryImage = null;
+    if (videoAutoRecoveryState.objectUrl) {
+      try { URL.revokeObjectURL(videoAutoRecoveryState.objectUrl); } catch {}
+      videoAutoRecoveryState.objectUrl = '';
+    }
+  }
+
+  function closeVideoRecoverySocket({ releaseFrame = true } = {}) {
+    if (videoAutoRecoveryState.connectTimer) {
+      window.clearTimeout(videoAutoRecoveryState.connectTimer);
+      videoAutoRecoveryState.connectTimer = null;
+    }
+    const socket = videoAutoRecoveryState.socket;
+    videoAutoRecoveryState.socket = null;
+    videoAutoRecoveryState.recovering = false;
+    if (socket) {
+      try {
+        socket.onopen = null;
+        socket.onmessage = null;
+        socket.onerror = null;
+        socket.onclose = null;
+        socket.close();
+      } catch {}
+    }
+    if (releaseFrame) releaseVideoRecoveryFrame();
+  }
+
+  function resetVideoAutoRecoveryState(sn = '') {
+    if (videoAutoRecoveryState.sn && sn && videoAutoRecoveryState.sn !== sn) {
+      closeVideoRecoverySocket();
+    }
+    videoAutoRecoveryState.sn = sn;
+    videoAutoRecoveryState.missingSince = 0;
+    videoAutoRecoveryState.attempts = 0;
+    videoAutoRecoveryState.lastAttemptAt = 0;
+    videoAutoRecoveryState.recovering = false;
+  }
+
+  function pauseVideoAutoRecoveryWindow() {
+    closeVideoRecoverySocket();
+    videoAutoRecoveryState.missingSince = 0;
+    videoAutoRecoveryState.attempts = 0;
+  }
+
+  function noteVideoFrameAvailable() {
+    videoAutoRecoveryState.missingSince = 0;
+    videoAutoRecoveryState.attempts = 0;
+    if (videoAutoRecoveryState.connectTimer) {
+      window.clearTimeout(videoAutoRecoveryState.connectTimer);
+      videoAutoRecoveryState.connectTimer = null;
+    }
+  }
+
+  function ensureVideoRecoveryImage() {
+    const existing = findLiveVideoImage();
+    if (existing) return existing;
+    const camera = document.querySelector('.part-camera .camera, .part-camera .camera-rect .camera, .part-camera .camera-wrap');
+    if (!camera || !camera.getClientRects().length) return null;
+
+    const image = document.createElement('img');
+    image.className = 'video-img sveav-video-recovery-img';
+    image.alt = '';
+    image.dataset.sveavRecoveryFrame = 'true';
+    image.style.cssText = 'display:block;width:100%;height:100%;object-fit:contain;';
+    camera.appendChild(image);
+    videoAutoRecoveryState.recoveryImage = image;
+    return image;
+  }
+
+  function looksLikeVideoFrame(bytes) {
+    if (!bytes || bytes.length < 4) return false;
+    const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    const isPng = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+    const isWebp = bytes.length >= 12 &&
+      String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' &&
+      String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP';
+    const isGif = String.fromCharCode(...bytes.slice(0, 3)) === 'GIF';
+    return isJpeg || isPng || isWebp || isGif;
+  }
+
+  async function renderVideoRecoveryMessage(data) {
+    let blob = null;
+    if (data instanceof Blob) {
+      blob = data;
+    } else if (data instanceof ArrayBuffer) {
+      blob = new Blob([data]);
+    } else if (ArrayBuffer.isView(data)) {
+      blob = new Blob([data.buffer]);
+    }
+    if (!blob) return;
+
+    const header = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
+    if (!String(blob.type || '').toLowerCase().startsWith('image/') && !looksLikeVideoFrame(header)) return;
+
+    const image = ensureVideoRecoveryImage();
+    if (!image) return;
+    const previousUrl = videoAutoRecoveryState.objectUrl;
+    const nextUrl = URL.createObjectURL(blob);
+    videoAutoRecoveryState.objectUrl = nextUrl;
+    videoAutoRecoveryState.recoveryImage = image;
+    image.setAttribute('src', nextUrl);
+    image.removeAttribute('srcset');
+    image.dataset.sveavDirectRefresh = 'true';
+    recordVideoMetricsFrame(image);
+    if (previousUrl) {
+      window.setTimeout(() => {
+        if (previousUrl === videoAutoRecoveryState.objectUrl) return;
+        try { URL.revokeObjectURL(previousUrl); } catch {}
+      }, 1200);
+    }
+  }
+
+  function connectVideoRecoverySocket(sn) {
+    if (videoAutoRecoveryState.recovering) return false;
+    const captured = getCapturedVideoSocket(sn);
+    if (!captured || !captured.url) return false;
+
+    let socket;
+    try {
+      const pageWindow = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+      const bridge = pageWindow && pageWindow[EARLY_VIDEO_SOCKET_CAPTURE_KEY];
+      socket = bridge && typeof bridge.open === 'function'
+        ? bridge.open(captured.url)
+        : new WebSocket(captured.url);
+    } catch (error) {
+      console.warn('[SVEAV Video Recovery] Could not reconnect camera WebSocket', error);
+      return false;
+    }
+
+    const now = Date.now();
+    videoAutoRecoveryState.sn = sn;
+    videoAutoRecoveryState.attempts += 1;
+    videoAutoRecoveryState.lastAttemptAt = now;
+    videoAutoRecoveryState.recovering = true;
+    videoAutoRecoveryState.socket = socket;
+    socket.binaryType = 'blob';
+
+    socket.onopen = () => {
+      if (videoAutoRecoveryState.socket !== socket) return;
+      // The native camera component sends exactly this handshake after opening.
+      // Replay it on the new socket; no UI control or page navigation is touched.
+      try { socket.send('webSn:' + (captured.clientSn || sn)); } catch {}
+    };
+    socket.onmessage = event => {
+      if (videoAutoRecoveryState.socket !== socket) return;
+      void renderVideoRecoveryMessage(event.data);
+    };
+    socket.onerror = () => {
+      if (videoAutoRecoveryState.socket === socket) {
+        videoAutoRecoveryState.recovering = false;
+      }
+    };
+    socket.onclose = () => {
+      if (videoAutoRecoveryState.socket !== socket) return;
+      videoAutoRecoveryState.socket = null;
+      videoAutoRecoveryState.recovering = false;
+      updateVideoMetricsDisplay();
+    };
+
+    videoAutoRecoveryState.connectTimer = window.setTimeout(() => {
+      videoAutoRecoveryState.connectTimer = null;
+      if (videoAutoRecoveryState.socket !== socket) return;
+      if (videoMetricsLastFrameAt && Date.now() - videoMetricsLastFrameAt <= VIDEO_AUTO_RECOVERY_GRACE_MS) return;
+      closeVideoRecoverySocket();
+    }, VIDEO_AUTO_RECOVERY_CONNECT_TIMEOUT_MS);
+    return true;
+  }
+
+  function maybeAutoRecoverVideo() {
+    if (
+      !FEATURE_FLAGS.videoMetrics ||
+      !FEATURE_FLAGS.videoAutoRecovery ||
+      document.visibilityState !== 'visible' ||
+      !isRemoteControlTabActive()
+    ) {
+      pauseVideoAutoRecoveryWindow();
+      return;
+    }
+
+    const sn = currentNetworkLatencySn();
+    if (!isLikelySn(sn)) {
+      pauseVideoAutoRecoveryWindow();
+      return;
+    }
+    if (videoAutoRecoveryState.sn !== sn) resetVideoAutoRecoveryState(sn);
+
+    const now = Date.now();
+    const hasFreshFrame = Boolean(
+      videoMetricsLastFrameAt &&
+      now - videoMetricsLastFrameAt <= VIDEO_AUTO_RECOVERY_GRACE_MS
+    );
+    if (hasFreshFrame) {
+      noteVideoFrameAvailable();
+      return;
+    }
+
+    const camera = document.querySelector('.part-camera');
+    if (!camera || !camera.getClientRects().length) return;
+
+    if (!videoAutoRecoveryState.missingSince) {
+      videoAutoRecoveryState.missingSince = now;
+      return;
+    }
+    if (now - videoAutoRecoveryState.missingSince < VIDEO_AUTO_RECOVERY_GRACE_MS) return;
+    if (videoAutoRecoveryState.recovering) return;
+    if (videoAutoRecoveryState.attempts >= VIDEO_AUTO_RECOVERY_MAX_ATTEMPTS) return;
+    if (
+      videoAutoRecoveryState.lastAttemptAt &&
+      now - videoAutoRecoveryState.lastAttemptAt < VIDEO_AUTO_RECOVERY_RETRY_GAP_MS
+    ) {
+      return;
+    }
+
+    connectVideoRecoverySocket(sn);
   }
 
   function stopVideoMetricsSampling() {
@@ -2301,7 +2834,10 @@
       panel.innerHTML = ''
         + `<span class="sveav-video-metrics-status" data-state="waiting" data-field="status">${tr('接收中断')}</span>`
         + `<span class="sveav-video-metrics-item">${tr('帧率')} <strong class="sveav-video-metrics-value" data-field="fps">--</strong></span>`
-        + `<span class="sveav-video-metrics-item">${tr('到帧间隔')} <strong class="sveav-video-metrics-value" data-field="gap">--</strong></span>`;
+        + `<span class="sveav-video-metrics-item sveav-video-metrics-gap">${tr('到帧间隔：')}<strong class="sveav-video-metrics-value" data-field="gap">--</strong></span>`
+        + (FEATURE_FLAGS.networkLatency
+          ? `<span class="sveav-video-metrics-item sveav-video-metrics-latency">${tr('网络延迟：')}<strong class="sveav-video-metrics-value" data-field="latency">--</strong></span>`
+          : '');
     }
 
     document.querySelectorAll('.sveav-video-metrics').forEach(candidate => {
@@ -2354,6 +2890,7 @@
     if (!panel) return;
 
     const now = Date.now();
+    const latencyInfo = resolveNetworkLatencyDisplay();
     videoMetricsFrameTimes = videoMetricsFrameTimes.filter(time => now - time <= VIDEO_METRICS_SAMPLE_MS);
     const duration = videoMetricsFrameTimes.length > 1
       ? videoMetricsFrameTimes[videoMetricsFrameTimes.length - 1] - videoMetricsFrameTimes[0]
@@ -2384,7 +2921,8 @@
     };
     setText('status', statusText);
     setText('fps', fps ? fps + ' FPS' : '--');
-    setText('gap', videoMetricsLastGapMs ? videoMetricsLastGapMs + ' ms' : '--');
+    setText('gap', videoMetricsLastGapMs ? videoMetricsLastGapMs + 'ms' : '--');
+    setText('latency', latencyInfo.value ? latencyInfo.value + 'ms' : '--');
 
     const statusElement = panel.querySelector('[data-field="status"]');
     if (statusElement) statusElement.dataset.state = statusState;
@@ -2397,6 +2935,16 @@
       fpsElement.classList.toggle('sveav-video-fps-red', Number.isFinite(numericFps) && numericFps < 2);
     }
 
+    const latencyElement = panel.querySelector('[data-field="latency"]');
+    if (latencyElement) {
+      applyNetworkLatencyTone(latencyElement, latencyInfo.value);
+      latencyElement.title = latencyInfo.value
+        ? tr('从设备详情接口实时读取车机端网络延迟，每 5 秒刷新', 'Live vehicle network latency from the device API, refreshed every 5 seconds')
+        : (latencyInfo.error
+          ? tr(`网络延迟暂时读取失败：${latencyInfo.error}`, `Network latency is temporarily unavailable: ${latencyInfo.error}`)
+          : tr('正在从设备详情接口读取网络延迟', 'Reading network latency from the device API'));
+    }
+
     panel.title = tr(
       statusText + '；帧率颜色：绿色 ≥ 4 FPS，黄色 2–3.9 FPS，红色 < 2 FPS；采样窗口 5 秒',
       statusText + '; FPS colors: green ≥ 4 FPS, yellow 2–3.9 FPS, red < 2 FPS; 5-second sample window'
@@ -2405,19 +2953,29 @@
 
   function updateVideoMetricsDisplay() {
     if (!FEATURE_FLAGS.videoMetrics || !isRemoteControlTabActive()) {
+      pauseVideoAutoRecoveryWindow();
       removeVideoMetricsDisplay();
       return;
     }
+
+    maybeAutoRecoverVideo();
 
     const button = findVideoMetricsEmergencyButton();
-    const image = findLiveVideoImage();
-    if (!button || !image) {
+    if (!button) {
       removeVideoMetricsDisplay();
       return;
     }
 
+    // The metrics panel must stay visible while the video stream is still
+    // connecting or temporarily absent. Only the frame sampler depends on the
+    // live image element.
     ensureVideoMetricsPanel(button);
-    installVideoMetricsObserver(image);
+    const image = findLiveVideoImage();
+    if (image) {
+      installVideoMetricsObserver(image);
+    } else {
+      stopVideoMetricsSampling();
+    }
     updateVideoMetricsPanel();
   }
 
@@ -5713,6 +6271,26 @@
       renderFaultRecordPanel(panel, faultState, repairState, operationState, sn);
     });
 
+    panel.classList.toggle('sveav-fault-collapsed', !expanded);
+    if (panel.dataset.sveavFaultSurfaceBound !== '1') {
+      panel.dataset.sveavFaultSurfaceBound = '1';
+      panel.addEventListener('click', event => {
+        const bodyElement = panel.querySelector('.sveav-fault-body');
+        if (!bodyElement || !bodyElement.hidden) return;
+        if (event.target.closest('.sveav-fault-header')) return;
+        if (event.target.closest('a, button, input, select, textarea, [role="button"], [contenteditable="true"]')) {
+          return;
+        }
+        const currentSn = panel.dataset.sveavFaultSn;
+        if (!isLikelySn(currentSn)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        faultRecordExpandedSns.add(currentSn);
+        panel.dataset.sveavFaultSignature = '';
+        updateFaultRecordsDisplay();
+      });
+    }
+
     const body = document.createElement('div');
     body.className = 'sveav-fault-body';
     body.hidden = !expanded;
@@ -5790,62 +6368,95 @@
     syncRecordLayout(panel);
   }
 
-  function applyAllMarks() {
-    if (!document.documentElement) return;
-    if (FEATURE_FLAGS.accessMarker) applyPalette();
-    else restoreMarkedRows();
-    updateMapSummaryDisplay();
-    removeLegacyDetailOpenPortButton();
-    if (FEATURE_FLAGS.networkLatency) updateNetworkLatencyDisplay();
-    updateVideoMetricsDisplay();
-    syncDeviceQuickControls();
-    updateFaultRecordsDisplay();
-    enhanceAlarmRecordListActions();
-    if (FEATURE_FLAGS.videoPreview) {
-      void applyPendingAlarmVideoSearch();
-    } else {
-      clearPendingAlarmVideoSearch();
+  function runApplyStep(label, callback) {
+    try {
+      callback();
+    } catch (error) {
+      // A failure in an optional enhancement must never stop access marking.
+      console.warn('[SVEAV] ' + label + ' failed', error);
     }
+  }
 
-    // 每次渲染都按页面当前结果重新判断，不能依赖一次点击后的布尔状态。
-    // 这样重复点击“异常”刷新、切换到所有设备或 VXE 复用节点时都不会误标。
-    abnormalFilterActive = FEATURE_FLAGS.accessMarker
-      ? detectAbnormalFilterFromPage()
-      : false;
-    if (FEATURE_FLAGS.accessMarker && abnormalFilterActive) reconcileManagedWatches();
-
-    // 历史访问记录只在“异常”筛选结果中展示。切回普通设备列表时，
-    // 立即移除页面上的颜色，但保留本地访问记录供下次异常列表使用。
-    if (!FEATURE_FLAGS.accessMarker || !abnormalFilterActive) {
+  function applyAccessMarks() {
+    if (!document.documentElement) return;
+    if (!FEATURE_FLAGS.accessMarker) {
       restoreMarkedRows();
-      syncWidgetVisibility();
-      renderWidget();
       return;
     }
 
-    // VXE 会在翻页和滚动时复用 tr/td 节点。先清理旧标记，再按当前结果
-    // 中真正的设备数据行重新判断，避免新 SN 继承旧颜色或误标操作行。
-    restoreMarkedRows();
+    runApplyStep('marker palette', () => applyPalette());
 
+    try {
+      abnormalFilterActive = detectAbnormalFilterFromPage();
+    } catch (error) {
+      console.warn('[SVEAV] abnormal filter detection failed', error);
+      abnormalFilterActive = false;
+    }
+    if (abnormalFilterActive) {
+      runApplyStep('abnormal device snapshot', () => {
+        requestAbnormalDeviceSnapshot();
+        scheduleAbnormalSnapshotRefresh();
+      });
+    }
+
+    // Historical visits only color the current abnormal result list. Switching
+    // to another list removes row colors but keeps the local visit history.
+    if (!abnormalFilterActive) {
+      restoreMarkedRows();
+      return;
+    }
+
+    // VXE reuses rows during pagination, so always remove old colors first and
+    // decide again from the current rowid and abnormal cell contents.
+    restoreMarkedRows();
     const markedSns = new Set();
     for (const row of visibleDeviceRows()) {
       const sn = normalizeSn(row.getAttribute('rowid'));
       if (!visited[sn] || !rowLooksAbnormal(row) || markedSns.has(sn)) continue;
       markedSns.add(sn);
-      if (!managedWatches[sn]) rememberManagedWatch(sn);
+      if (!managedWatches[sn] && visited[sn]) {
+        // Migrate records created by older versions without reintroducing the
+        // old "mark any visible row" behavior: only an existing visit is used.
+        rememberManagedWatch(sn, visited[sn].lastAt, visibleRecordTotal());
+      }
       markRowsForSn(sn, row);
     }
-
-    syncWidgetVisibility();
-    renderWidget();
   }
 
+  function applyAllMarks() {
+    if (!document.documentElement) return;
+
+    // Access marking runs first in its own error boundary. A map, video, API or
+    // record-panel error can no longer abort the marker workflow.
+    runApplyStep('access marks', applyAccessMarks);
+    runApplyStep('widget visibility', () => {
+      syncWidgetVisibility();
+      renderWidget();
+    });
+    runApplyStep('map summary', updateMapSummaryDisplay);
+    runApplyStep('legacy detail button', removeLegacyDetailOpenPortButton);
+    runApplyStep('video metrics', updateVideoMetricsDisplay);
+    runApplyStep('device quick controls', syncDeviceQuickControls);
+    runApplyStep('fault records', updateFaultRecordsDisplay);
+    runApplyStep('alarm record actions', enhanceAlarmRecordListActions);
+    runApplyStep('video preview', () => {
+      if (FEATURE_FLAGS.videoPreview) {
+        void applyPendingAlarmVideoSearch();
+      } else {
+        clearPendingAlarmVideoSearch();
+      }
+    });
+  }
   function scheduleApply() {
     if (applyScheduled) return;
     applyScheduled = true;
     window.requestAnimationFrame(() => {
       applyScheduled = false;
-      applyAllMarks();
+      try {
+        applyAllMarks();
+      } catch (error) {
+        console.warn('[SVEAV] scheduled apply failed', error);
+      }
     });
   }
 
@@ -5855,15 +6466,17 @@
     if (!isLikelySn(normalized)) return;
 
     const now = new Date().toISOString();
-    const previous = visited[normalized];
-    visited[normalized] = {
+    const latest = readLatestVisited();
+    const previous = latest[normalized];
+    latest[normalized] = {
       firstAt: previous && previous.firstAt ? previous.firstAt : now,
       lastAt: now,
       count: previous && Number.isFinite(previous.count) ? previous.count + 1 : 1
     };
 
-    saveVisited();
-    rememberManagedWatch(normalized);
+    visited = latest;
+    gm.set(KEYS.visited, visited);
+    rememberManagedWatch(normalized, now, visibleRecordTotal());
 
     const row = findDeviceRowBySn(normalized);
     if (row) markRowsForSn(normalized, row);
@@ -5871,6 +6484,7 @@
     renderWidget();
     scheduleApply();
   }
+
   function setColor(color) {
     if (!Object.prototype.hasOwnProperty.call(PALETTES, color)) return;
     settings = { ...settings, color };
@@ -5881,18 +6495,24 @@
   }
 
   function undoLatest() {
-    const latest = sortedEntries()[0];
+    // Merge before deleting so an undo in this tab cannot erase a newer visit
+    // made in another tab.
+    const latestVisited = readLatestVisited();
+    const latestWatches = readLatestManagedWatches();
+    const latest = Object.entries(latestVisited)
+      .sort((a, b) => (Date.parse(b[1].lastAt) || 0) - (Date.parse(a[1].lastAt) || 0))[0];
     if (!latest) return false;
     const sn = latest[0];
-    delete visited[sn];
-    delete managedWatches[sn];
-    saveVisited();
-    saveManagedWatches();
+    delete latestVisited[sn];
+    delete latestWatches[sn];
+    visited = latestVisited;
+    managedWatches = latestWatches;
+    gm.set(KEYS.visited, visited);
+    gm.set(KEYS.managed, managedWatches);
     scheduleApply();
     renderWidget();
     return true;
   }
-
   function clearAll() {
     visited = {};
     managedWatches = {};
@@ -6500,6 +7120,11 @@
     if (isAbnormalFilterAction(action)) {
       // “异常：N”是筛选/刷新按钮，不是开关。重复点击也必须保持标记启用。
       abnormalFilterActive = true;
+      // The visible total can be stale while the site is switching filters.
+      // Refresh the complete SN snapshot immediately, then color only rows
+      // whose device management action was actually clicked.
+      requestAbnormalDeviceSnapshot({ force: true });
+      scheduleAbnormalSnapshotRefresh();
       scheduleApply();
       renderWidget();
       return;
@@ -6532,28 +7157,30 @@
       background: var(--sveav-marker-bg, rgba(71, 84, 103, 0.16)) !important;
     }
     html .sveav-map-summary {
-      display: inline-flex;
+      position: static !important;
+      display: inline-flex !important;
       align-items: center;
       gap: 12px;
-      margin-left: 12px;
+      box-sizing: border-box;
+      max-width: calc(100% - 120px);
+      margin: 0 0 0 16px;
       padding: 3px 9px;
       border: 1px solid #cfe4f1;
       border-radius: 999px;
       background: #eef8fd;
+      box-shadow: 0 2px 8px rgba(36, 83, 107, .08);
       color: #24536b;
       font-size: 12px;
       font-weight: 500;
       line-height: 1.55;
-      vertical-align: middle;
       white-space: nowrap;
+      vertical-align: middle;
+      visibility: hidden;
+      cursor: text;
+      pointer-events: auto !important;
+      user-select: text;
     }
-    html .sveav-map-summary strong { font-weight: 700; }
-    html .sveav-map-summary.sveav-map-summary-fallback {
-      display: flex;
-      width: max-content;
-      max-width: calc(100% - 20px);
-      margin: 8px 10px 10px;
-    }
+    html .sveav-map-summary strong { font-weight: 700; user-select: text; }
     html .sveav-map-summary[hidden] { display: none !important; }
     html .sveav-network-latency {
       display: inline-flex;
@@ -6686,6 +7313,13 @@
       line-height: 1.32;
       opacity: 1;
       pointer-events: auto;
+    }
+    html .sveav-fault-records.sveav-fault-collapsed {
+      cursor: pointer;
+    }
+    html .sveav-fault-records.sveav-fault-collapsed:hover {
+      border-color: rgba(119, 167, 199, .9);
+      background: #f2f9fd;
     }
     html .sveav-fault-header {
       display: flex;
@@ -7467,12 +8101,39 @@
       text-align: right;
     }
     html .sveav-video-metrics-value[data-field="fps"] { width: 54px; }
-    html .sveav-video-metrics-value.sveav-video-fps-green { color: #15803d; }
-    html .sveav-video-metrics-value.sveav-video-fps-yellow { color: #b45309; }
-    html .sveav-video-metrics-value.sveav-video-fps-red { color: #dc2626; }
+    html .sveav-video-metrics-value[data-field="gap"],
+    html .sveav-video-metrics-value[data-field="latency"] {
+      width: auto;
+      text-align: left;
+    }
+    /* Reserve a stable column for the changing frame-gap number. The value
+       still hugs its colon, while the latency item never shifts left/right. */
+    html .sveav-video-metrics-gap {
+      flex: 0 0 106px;
+      width: 106px;
+    }
+    html .sveav-video-metrics-latency { margin-left: 2px; }
+    html .sveav-video-metrics-value.sveav-video-fps-green,
+    html .sveav-video-metrics-value.sveav-latency-green { color: #15803d; }
+    html .sveav-video-metrics-value.sveav-video-fps-yellow,
+    html .sveav-video-metrics-value.sveav-latency-yellow { color: #b45309; }
+    html .sveav-video-metrics-value.sveav-video-fps-red,
+    html .sveav-video-metrics-value.sveav-latency-red { color: #dc2626; }
   `);
 
-  const observer = new MutationObserver(() => scheduleApply());
+  const observer = new MutationObserver(records => {
+    const onlyMapSummaryChanges = records.every(record => {
+      const target = record.target.nodeType === Node.ELEMENT_NODE
+        ? record.target
+        : record.target.parentElement;
+      if (target && target.closest && target.closest('.sveav-map-summary')) return true;
+      const changedElements = [...record.addedNodes, ...record.removedNodes]
+        .filter(node => node.nodeType === Node.ELEMENT_NODE);
+      return changedElements.length > 0 &&
+        changedElements.every(node => node.matches('.sveav-map-summary'));
+    });
+    if (!onlyMapSummaryChanges) scheduleApply();
+  });
   observer.observe(document.documentElement, {
     childList: true,
     subtree: true,
@@ -7526,43 +8187,13 @@
     scheduleApply();
   });
 
-  if (FEATURE_FLAGS.abnormalJump) {
-    gm.registerMenuCommand(tr('跳到异常列表', 'Jump to alarm list'), () => {
-      requestAbnormalJump();
-    });
-  }
-
-  if (FEATURE_FLAGS.accessMarker) {
-    gm.registerMenuCommand(tr('打开 SN 访问标记面板', 'Open device access marker panel'), () => {
-      forceWidgetVisible = true;
-      createWidget();
-      syncWidgetVisibility();
-      panelOpen = true;
-      renderWidget();
-    });
-
-    gm.registerMenuCommand(tr('撤销最近一次 SN 标记', 'Undo latest device mark'), () => {
-      undoLatest();
-    });
-
-    gm.registerMenuCommand(tr('清除全部 SN 标记', 'Clear all device marks'), () => {
-      if (window.confirm(tr('确定清除全部设备 SN 访问标记吗？', 'Clear all device access marks?'))) clearAll();
-    });
-  }
 
   abnormalFilterActive = detectAbnormalFilterFromPage();
   applyAllMarks();
 
-  // Refresh the detail-page latency value every five seconds while the remote
-  // control tab is active. The API helper de-duplicates overlapping requests.
-  if (FEATURE_FLAGS.networkLatency) {
-    window.setInterval(() => {
-      updateNetworkLatencyDisplay();
-    }, NETWORK_LATENCY_REFRESH_MS);
-  }
-
-  // Recalculate FPS, silence state and frame gaps even when the stream stops
-  // producing src mutations. The lightweight UI is removed outside remote control.
+  // Recalculate FPS, silence state, frame gaps and vehicle network latency even
+  // when the stream stops producing src mutations. This timer also continues
+  // while the video image is absent, so the metrics bar remains visible.
   if (FEATURE_FLAGS.videoMetrics) {
     window.setInterval(() => {
       updateVideoMetricsDisplay();
@@ -32796,5 +33427,16 @@
     })();
   }
   // ===== END EMBEDDED UOP WEB TERMINAL V2 =====
+  }
 
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initializePlugin, { once: true });
+  } else {
+    initializePlugin();
+  }
 })();
+
+
+
+
+

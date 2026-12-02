@@ -1,6 +1,11 @@
 # 斯维垦 UOP 增强脚本
 
-当前版本：v1.0.99
+当前版本：v1.1.1
+
+- v1.1.1：正式定版，移除篡改猴菜单中的四个冗余快捷命令，页面内控件和访问标记逻辑保持不变。
+
+- v1.0.113：移除篡改猴菜单中的四个冗余快捷命令，页面内控件和访问标记逻辑保持不变。
+- v1.0.112：访问标记改为读取完整异常设备列表；翻页不再误删其他页记录；多标签页写入前合并最新数据；异常列表每 15 秒校准，接口失败时保留标记。
 
 ## 推荐安装地址（国内可直连）
 
@@ -20,7 +25,7 @@ https://liuguangheng0-design.github.io/sveaverken-sn-marker/sveaverken-sn-marker
 
 ## 首次安装
 
-打开推荐安装地址，在篡改猴安装页确认安装。已经安装旧版的用户需要手动安装一次 v1.0.99；以后可通过篡改猴检查更新。
+打开推荐安装地址，在篡改猴安装页确认安装。旧版用户如果自动更新尚未生效，手动安装一次 v1.1.1；以后可通过篡改猴检查更新。
 
 ## 内置 SSH 终端（v1.0.99）
 
@@ -48,9 +53,9 @@ webTerminal: true
 
 ## 回滚
 
-v1.0.98 备份：
+v1.0.113 备份：
 
-https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@main/sveaverken-sn-marker-v1.0.98.user.js
+https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@main/sveaverken-sn-marker-v1.0.113.user.js
 
 ## 发布新版本
 
