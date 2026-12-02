@@ -4,7 +4,7 @@
 
 ## 推荐安装地址（国内可直连）
 
-https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@main/sveaverken-sn-marker.user.js
+https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@ee93bb3/sveaverken-sn-marker.user.js
 
 ## GitHub Pages 备用
 
