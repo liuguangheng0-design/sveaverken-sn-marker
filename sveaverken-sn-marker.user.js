@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         斯维垦设备 SN 访问标记
 // @namespace    https://sveaverken-sn-marker.local/
-// @version      1.0.90
+// @version      1.0.91
 // @updateURL    https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@latest/sveaverken-sn-marker.user.js
 // @downloadURL  https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@latest/sveaverken-sn-marker.user.js
 // @homepageURL  https://github.com/liuguangheng0-design/sveaverken-sn-marker
@@ -22,7 +22,7 @@
 (() => {
   'use strict';
 
-  const SCRIPT_VERSION = '1.0.90';
+  const SCRIPT_VERSION = '1.0.91';
 
   // ===== 功能开关 =====
   // true = 开启，false = 关闭。修改后保存脚本并刷新斯维垦页面即可生效。
@@ -269,7 +269,7 @@
   }
 
   const NATIVE_LABELS = Object.freeze({
-    deviceManagement: ['设备管理', 'device management', 'gestion des appareils', 'apparaatbeheer', 'geräteverwaltung'],
+    deviceManagement: ['设备管理', 'device management', 'device details', 'view details', 'details', 'gestion des appareils', 'apparaatbeheer', 'geräteverwaltung'],
     stacker: ['推料机', 'stacker', 'empileur', 'stapelaar', 'stapler'],
     logAlarm: ['日志告警', 'alarm logs', 'alert logs', 'journaux d’alerte', 'waarschuwingslogs', 'protokollwarnungen'],
     allDevices: ['所有设备', '全部设备', 'all devices', 'tous les appareils', 'alle apparaten', 'alle geräte'],
@@ -2227,25 +2227,42 @@
     if (panel.style[property] !== value) panel.style[property] = value;
   }
 
+  function findVideoMetricsHost(button) {
+    // `.left.flex16` is the existing positioned container that scrolls together
+    // with the camera controls. Putting the panel inside it makes both elements
+    // move in the same native scroll frame, so no scroll chasing is needed.
+    return button.closest('.part-camera .left.flex16')
+      || button.closest('.left.flex16')
+      || button.closest('.part-camera')
+      || button.closest('.footer')
+      || document.body;
+  }
+
   function positionVideoMetricsPanel(panel, button) {
     const footer = button.closest('.part-camera .footer') || button.closest('.footer');
-    if (!footer || !button.getClientRects().length || !panel.getClientRects().length) return;
+    const host = findVideoMetricsHost(button);
+    if (!footer || !host || !button.getClientRects().length || !panel.getClientRects().length) return;
+
+    if (window.getComputedStyle(host).position === 'static') {
+      host.style.position = 'relative';
+    }
 
     const buttonRect = button.getBoundingClientRect();
-    const footerRect = footer.getBoundingClientRect();
+    const hostRect = host.getBoundingClientRect();
     const coordinate = findCurrentCoordinateElement(footer);
     const coordinateRect = coordinate ? coordinate.getBoundingClientRect() : null;
     const rightBoundary = Math.min(
-      footerRect.right - 8,
+      hostRect.right - 8,
       coordinateRect && coordinateRect.width ? coordinateRect.left - 8 : Number.POSITIVE_INFINITY
     );
-    const left = Math.round(Math.max(8, buttonRect.right + 8));
-    const availableWidth = Math.max(220, rightBoundary - left);
+    const left = Math.round(Math.max(0, buttonRect.right - hostRect.left + 8));
+    const availableWidth = Math.max(220, rightBoundary - hostRect.left - left);
     const panelHeight = panel.offsetHeight || 26;
-    const top = Math.round(Math.max(4, buttonRect.top + (buttonRect.height - panelHeight) / 2));
+    const top = Math.round(Math.max(0, buttonRect.top - hostRect.top + (buttonRect.height - panelHeight) / 2));
 
-    // The page renders its footer after the first script pass. Always follow the
-    // emergency-stop button instead of locking the panel to an early layout.
+    // The panel is absolute inside the same positioned container as the camera
+    // footer. Its coordinates describe the container-relative layout, not the
+    // viewport, so browser scrolling moves both elements synchronously.
     setVideoMetricsStyle(panel, 'maxWidth', `${Math.min(680, Math.floor(availableWidth))}px`);
     setVideoMetricsStyle(panel, 'left', `${left}px`);
     setVideoMetricsStyle(panel, 'top', `${top}px`);
@@ -2279,9 +2296,10 @@
       if (candidate !== panel) candidate.remove();
     });
 
-    // Keep the indicator outside Vue-managed video controls. Inserting it inside
-    // .btn-wrap caused Vue's unkeyed patch to remove the native “当前坐标” block.
-    const host = document.body || document.documentElement;
+    // Keep the indicator out of Vue-managed `.btn-wrap` (which also owns the
+    // native “当前坐标” block). The page's positioned left column is stable and
+    // scrolls with the emergency-stop button.
+    const host = findVideoMetricsHost(button);
     if (panel.parentElement !== host) host.appendChild(panel);
     positionVideoMetricsPanel(panel, button);
     return panel;
@@ -7372,7 +7390,7 @@
       pointer-events: none;
     }
     html .sveav-video-metrics {
-      position: fixed;
+      position: absolute;
       z-index: 2147483000;
       display: inline-flex;
       align-items: center;
@@ -7458,7 +7476,9 @@
     scheduleApply();
   }, { passive: true });
   document.addEventListener('scroll', () => {
-    repositionVideoMetricsPanelNow();
+    // The metrics panel is inside the same positioned container as the camera
+    // controls, so native scrolling moves both together. Keep only the normal
+    // table reconciliation here; never recalculate the panel from the viewport.
     scheduleApply();
   }, true);
   gm.addValueChangeListener(KEYS.visited, (_name, _oldValue, newValue) => {
