@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         斯维垦设备 SN 访问标记
 // @namespace    https://sveaverken-sn-marker.local/
-// @version      1.0.88
+// @version      1.0.89
 // @updateURL    https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@latest/sveaverken-sn-marker.user.js
 // @downloadURL  https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@latest/sveaverken-sn-marker.user.js
 // @homepageURL  https://github.com/liuguangheng0-design/sveaverken-sn-marker
@@ -22,7 +22,7 @@
 (() => {
   'use strict';
 
-  const SCRIPT_VERSION = '1.0.88';
+  const SCRIPT_VERSION = '1.0.89';
 
   // ===== 功能开关 =====
   // true = 开启，false = 关闭。修改后保存脚本并刷新斯维垦页面即可生效。
@@ -32,7 +32,7 @@
     abnormalJump: true,   // 右下角“异常列表”快捷跳转
     mapSummary: true,     // 地图名称、节点、所在国家摘要
     networkLatency: false, // 顶部网络延迟（默认关闭，不再显示或轮询）
-    videoMetrics: true,   // 远程控制实时画面质量（帧率、帧间隔、最大卡顿）
+    videoMetrics: true,   // 远程控制实时画面质量（帧率、帧间隔）
     fillLight: true,      // 补光灯快捷控制
     abnormalRecords: true,// 最近 10 条设备异常及接口读取
     repairRecords: true,  // 维保记录及接口读取
@@ -90,7 +90,6 @@
     '接收正常': 'Receiving normally',
     '帧率': 'FPS',
     '到帧间隔': 'Frame gap',
-    '最大卡顿': 'Max stall',
     '网络延迟：': 'Network latency: ',
     '补光灯快捷控制': 'Fill-light quick control',
     '准备中…': 'Preparing…',
@@ -591,7 +590,6 @@
   let videoMetricsLastFrameAt = 0;
   let videoMetricsLastFrameSrc = '';
   let videoMetricsLastGapMs = 0;
-  let videoMetricsMaxGapMs = 0;
   const faultRecordStates = new Map();
   const repairRecordStates = new Map();
   const operationRecordStates = new Map();
@@ -2209,7 +2207,6 @@
     videoMetricsLastFrameAt = 0;
     videoMetricsLastFrameSrc = '';
     videoMetricsLastGapMs = 0;
-    videoMetricsMaxGapMs = 0;
   }
 
   function removeVideoMetricsDisplay() {
@@ -2228,7 +2225,7 @@
 
   function positionVideoMetricsPanel(panel, button) {
     const footer = button.closest('.part-camera .footer') || button.closest('.footer');
-    if (!footer) return;
+    if (!footer || panel.dataset.sveavPositionLocked === '1') return;
 
     const buttonRect = button.getBoundingClientRect();
     const footerRect = footer.getBoundingClientRect();
@@ -2245,6 +2242,7 @@
     const panelHeight = panel.offsetHeight || 26;
     panel.style.left = `${Math.round(left)}px`;
     panel.style.top = `${Math.round(Math.max(4, buttonRect.top + (buttonRect.height - panelHeight) / 2))}px`;
+    panel.dataset.sveavPositionLocked = '1';
   }
 
   function ensureVideoMetricsPanel(button) {
@@ -2258,8 +2256,7 @@
       panel.innerHTML = ''
         + `<span class="sveav-video-metrics-status" data-state="waiting" data-field="status">${tr('接收中断')}</span>`
         + `<span class="sveav-video-metrics-item">${tr('帧率')} <strong class="sveav-video-metrics-value" data-field="fps">--</strong></span>`
-        + `<span class="sveav-video-metrics-item">${tr('到帧间隔')} <strong class="sveav-video-metrics-value" data-field="gap">--</strong></span>`
-        + `<span class="sveav-video-metrics-item">${tr('最大卡顿')} <strong class="sveav-video-metrics-value" data-field="max-gap">--</strong></span>`;
+        + `<span class="sveav-video-metrics-item">${tr('到帧间隔')} <strong class="sveav-video-metrics-value" data-field="gap">--</strong></span>`;
     }
 
     document.querySelectorAll('.sveav-video-metrics').forEach(candidate => {
@@ -2281,7 +2278,6 @@
     const now = Date.now();
     if (videoMetricsLastFrameAt) {
       videoMetricsLastGapMs = Math.max(0, now - videoMetricsLastFrameAt);
-      videoMetricsMaxGapMs = Math.max(videoMetricsMaxGapMs, videoMetricsLastGapMs);
     }
     videoMetricsLastFrameAt = now;
     videoMetricsLastFrameSrc = src;
@@ -2343,7 +2339,6 @@
     setText('status', statusText);
     setText('fps', fps ? fps + ' FPS' : '--');
     setText('gap', videoMetricsLastGapMs ? videoMetricsLastGapMs + ' ms' : '--');
-    setText('max-gap', videoMetricsMaxGapMs ? videoMetricsMaxGapMs + ' ms' : '--');
 
     const statusElement = panel.querySelector('[data-field="status"]');
     if (statusElement) statusElement.dataset.state = statusState;
@@ -5146,9 +5141,8 @@
   function isAlarmRecordRecoveryRecord(record) {
     const recordType = normalizeSummaryText(record && record.recordType).toLocaleLowerCase();
     if (!recordType) return false;
-    return recordType.includes('设备异常恢复') ||
-      /\b(?:device|equipment)\s+(?:alarm|fault|exception|abnormality)\s+(?:recovered|recovery|restored|cleared)\b/i.test(recordType) ||
-      /\b(?:alarm|fault|exception)\s+(?:recovered|recovery|restored|cleared)\b/i.test(recordType);
+    return recordType.includes('恢复') ||
+      /\b(?:recover(?:ed|y|ing)?|restor(?:ed|ation|ing)?|clear(?:ed|ing)?)\b/i.test(recordType);
   }
 
   function alarmRecordActionSignature(row, record = parseAlarmRecordRow(row)) {
