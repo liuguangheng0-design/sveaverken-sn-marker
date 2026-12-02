@@ -40,14 +40,14 @@
   <main>
     <div class="eyebrow">SVEAVERKEN USERSCRIPT</div>
     <h1>斯维垦 SN 访问标记脚本</h1>
-    <div class="version">可更新版本：v1.0.93</div>
+    <div class="version">可更新版本：v1.0.95</div>
     <p>插件界面现在只提供中文和英文，按 UOP 当前语言自动选择。</p>
-    <a class="install" href="https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@89848a3/sveaverken-sn-marker.user.js?v=1.0.93">安装 / 更新到 v1.0.93</a>
+    <a class="install" href="https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@c5f1236/sveaverken-sn-marker.user.js?v=1.0.95">安装 / 更新到 v1.0.95</a>
 
     <div class="notice">
-      <strong>本次更新：</strong><br>浏览器内 SSH 终端已合并进 SN 访问标记脚本，不再需要单独安装第二个脚本。<br>
-      打开设备详情后，可点击右下角“网页终端”识别设备 SN、调用 UOP 开端口并通过 WSS 中转连接 SSH。<br>
-      私钥只保存在 Tampermonkey 本地存储和浏览器内存；原有访问标记及其他功能保持不变。
+      <strong>本次更新：</strong><br>SSH 终端已内置中转配置，不再需要单独脚本，也不用手动填写地址、令牌或用户名。<br>
+      打开设备详情后，点击右下角“网页终端”；首次点击“选择密钥并连接”，以后点击“下次直接连接”。<br>
+      私钥只通过浏览器文件选择器读取，并保存在 Tampermonkey 本地存储和浏览器内存中。
     </div>
 
     <h2>功能开关</h2>
@@ -65,16 +65,16 @@
         <tr><td><code>operationRecords</code></td><td class="status-on">true</td><td>当前设备最近 10 条操作记录及接口读取</td></tr>
         <tr><td><code>videoPreview</code></td><td class="status-on">true</td><td>设备异常右侧“查看视频”、视频预览与当前视频下载</td></tr>
         <tr><td><code>portAlarmCopy</code></td><td class="status-on">true</td><td>设备异常行内的“开端口复制告警”按钮与接口读取</td></tr>
-        <tr><td><code>webTerminal</code></td><td class="status-on">true</td><td>浏览器内 SSH 终端、设备 SN 识别、开端口与 WSS 中转连接</td></tr>
+        <tr><td><code>webTerminal</code></td><td class="status-on">true</td><td>浏览器内 SSH 终端、设备 SN 识别、开端口与内置中转连接</td></tr>
       </tbody>
     </table>
 
     <h2>内置 SSH 终端</h2>
     <div class="notice">
       <strong>使用方式：</strong><br>
-      打开具体设备详情页，点击右下角“网页终端”。首次使用时填写 WebSocket 中转地址、中转令牌、SSH 用户名，并选择或粘贴无口令 RSA 私钥。<br>
-      私钥只保存在 Tampermonkey 本地存储和当前浏览器内存中，不写入页面正文、<code>localStorage</code>、日志或中转服务器。若开启 Tampermonkey 云同步，请确认是否要同步该私钥。<br>
-      浏览器不能直接连接原始 TCP，因此仍需自行部署 WSS 中转服务；公网必须使用 <code>wss://</code>。真实设备连接还取决于 UOP 开端口接口和中转服务是否可用。
+      打开具体设备详情页，点击右下角“网页终端”。首次使用只需点击“选择密钥并连接”，从文件选择器中选择无口令 RSA 私钥；以后直接点击“下次直接连接”。需要换密钥时，点击不显眼的“更换密钥”。<br>
+      中转地址、令牌、固定用户名和设备主机均已内置，无需填写或部署。<br>
+      私钥只在浏览器文件选择器中选择，不写入页面正文、<code>localStorage</code>或日志，并由浏览器在本地完成加密。若开启 Tampermonkey 云同步，请确认是否要同步该私钥。
     </div>
 
     <h2>修改方法</h2>
@@ -99,7 +99,7 @@
     </div>
 
     <ol>
-      <li>点击“安装 / 更新到 v1.0.93”。</li>
+      <li>点击“安装 / 更新到 v1.0.95”。</li>
       <li>在篡改猴安装页确认更新。</li>
       <li>切换 UOP 语言后刷新页面，插件界面将按中文 / 英文重新显示。</li>
       <li>需要关闭功能时，在脚本顶部修改对应开关，保存后刷新斯维垦页面。</li>
@@ -107,7 +107,7 @@
 
     <p class="rollback">
       如需回滚，可安装上一版：
-      <a href="https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@89848a3/sveaverken-sn-marker-v1.0.92.user.js">v1.0.92 备份脚本</a>。
+      <a href="https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@89848a3/sveaverken-sn-marker-v1.0.93.user.js">v1.0.93 备份脚本</a>。
     </p>
   </main>
 </body>
