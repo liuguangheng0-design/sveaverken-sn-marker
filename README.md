@@ -1,10 +1,10 @@
 # 斯维垦 UOP 增强脚本
 
-当前版本：v1.0.89
+当前版本：v1.0.90
 
 ## 推荐安装地址（国内可直连）
 
-https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@108f9e9e3816/sveaverken-sn-marker.user.js
+https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@987bf68/sveaverken-sn-marker.user.js
 
 ## GitHub Pages 备用
 
@@ -20,7 +20,7 @@ https://liuguangheng0-design.github.io/sveaverken-sn-marker/sveaverken-sn-marker
 
 ## 首次安装
 
-打开推荐安装地址，在篡改猴安装页确认安装。已经安装旧版的用户需要手动安装一次 v1.0.89；以后无需重复安装。
+打开推荐安装地址，在篡改猴安装页确认安装。已经安装旧版的用户需要手动安装一次 v1.0.90；以后无需重复安装。
 
 ## 发布新版本
 
