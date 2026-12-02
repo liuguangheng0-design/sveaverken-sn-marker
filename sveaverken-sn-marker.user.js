@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         斯维垦设备 SN 访问标记
 // @namespace    https://sveaverken-sn-marker.local/
-// @version      1.0.96
+// @version      1.0.97
 // @updateURL    https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@main/sveaverken-sn-marker.user.js
 // @downloadURL  https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@main/sveaverken-sn-marker.user.js
 // @homepageURL  https://github.com/liuguangheng0-design/sveaverken-sn-marker
@@ -23,7 +23,7 @@
 (() => {
   'use strict';
 
-  const SCRIPT_VERSION = '1.0.96';
+  const SCRIPT_VERSION = '1.0.97';
 
   // ===== 功能开关 =====
   // true = 开启，false = 关闭。修改后保存脚本并刷新斯维垦页面即可生效。
@@ -20335,8 +20335,9 @@
                 buffer[i] = byteBuffer[0];
                 const carriageReturn = 13;
                 const lineFeed = 10;
-                if (i > 0 && buffer[i - 1] === carriageReturn && buffer[i] === lineFeed) {
-                  const line = buffer.toString("utf8", 0, i - 1);
+                if (i > 0 && buffer[i] === lineFeed) {
+                  const lineEnd = buffer[i - 1] === carriageReturn ? i - 1 : i;
+                  const line = buffer.toString("utf8", 0, lineEnd);
                   if (line.startsWith("SSH-")) {
                     this.metrics.addMessageReceived(i + 1);
                     return line;
