@@ -1,10 +1,10 @@
 # 斯维垦 UOP 增强脚本
 
-当前版本：v1.0.95
+当前版本：v1.0.96
 
 ## 推荐安装地址（国内可直连）
 
-https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@c5f1236/sveaverken-sn-marker.user.js
+https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@main/sveaverken-sn-marker.user.js
 
 ## GitHub Pages 备用
 
@@ -16,13 +16,13 @@ https://liuguangheng0-design.github.io/sveaverken-sn-marker/
 
 https://liuguangheng0-design.github.io/sveaverken-sn-marker/sveaverken-sn-marker.user.js
 
-脚本的 `@updateURL` 和 `@downloadURL` 使用 jsDelivr 的 `@latest` 地址。发布更高版本后，篡改猴可自动检查更新。
+脚本的 `@updateURL` 和 `@downloadURL` 使用 jsDelivr 的 `@main` 地址。发布更高版本后，篡改猴可正常检查到更新。
 
 ## 首次安装
 
-打开推荐安装地址，在篡改猴安装页确认安装。已经安装旧版的用户需要手动安装一次 v1.0.95；以后可通过篡改猴检查更新。
+打开推荐安装地址，在篡改猴安装页确认安装。已经安装旧版的用户需要手动安装一次 v1.0.96；以后可通过篡改猴检查更新。
 
-## 内置 SSH 终端（v1.0.95）
+## 内置 SSH 终端（v1.0.96）
 
 SSH 终端已经内置到 `sveaverken-sn-marker.user.js`，不需要再安装第二个脚本，也不需要手动填写中转地址、令牌、用户名或设备主机。
 
@@ -46,6 +46,12 @@ webTerminal: true
 
 关闭后终端界面、配置入口和相关操作都会停止。其他功能开关见安装页。
 
+## 回滚
+
+v1.0.95 备份：
+
+https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@main/sveaverken-sn-marker-v1.0.95.user.js
+
 ## 发布新版本
 
 1. 更新脚本头部的 `@version`。
@@ -53,3 +59,4 @@ webTerminal: true
 3. 更新 `index.html`、`update.html` 和本文件的版本号。
 4. 以相同文件名上传覆盖 `sveaverken-sn-marker.user.js`。
 5. 生成新的 `SHA256-v版本号.txt` 和上一版备份脚本。
+6. 推送后刷新 jsDelivr 的 `@main` 缓存。

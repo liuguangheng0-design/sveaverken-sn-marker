@@ -1,9 +1,9 @@
 ﻿// ==UserScript==
 // @name         斯维垦设备 SN 访问标记
 // @namespace    https://sveaverken-sn-marker.local/
-// @version      1.0.95
-// @updateURL    https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@latest/sveaverken-sn-marker.user.js
-// @downloadURL  https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@latest/sveaverken-sn-marker.user.js
+// @version      1.0.96
+// @updateURL    https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@main/sveaverken-sn-marker.user.js
+// @downloadURL  https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@main/sveaverken-sn-marker.user.js
 // @homepageURL  https://github.com/liuguangheng0-design/sveaverken-sn-marker
 // @description  提供设备访问标记、异常快捷跳转、地图摘要、实时画面质量、补光灯、告警/维保/操作记录、视频预览与下载、端口告警复制和浏览器内 SSH 终端；顶部 FEATURE_FLAGS 可逐项开关。
 // @match        https://sveaverken-saas-operate-ne.sveaverken.com/*
@@ -23,7 +23,7 @@
 (() => {
   'use strict';
 
-  const SCRIPT_VERSION = '1.0.95';
+  const SCRIPT_VERSION = '1.0.96';
 
   // ===== 功能开关 =====
   // true = 开启，false = 关闭。修改后保存脚本并刷新斯维垦页面即可生效。
