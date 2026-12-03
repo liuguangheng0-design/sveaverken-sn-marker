@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         斯维垦设备 SN 访问标记
 // @namespace    https://sveaverken-sn-marker.local/
-// @version      1.1.1
+// @version      1.1.2
 // @updateURL    https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@main/sveaverken-sn-marker.user.js
 // @downloadURL  https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@main/sveaverken-sn-marker.user.js
 // @homepageURL  https://github.com/liuguangheng0-design/sveaverken-sn-marker
@@ -92,7 +92,7 @@
     }
 
     const bridge = {
-      version: '1.1.1',
+      version: '1.1.2',
       get(sn) {
         const entry = capturedBySn[String(sn || '').trim().toUpperCase()] || null;
         return entry ? { ...entry } : null;
@@ -155,7 +155,7 @@
   'use strict';
 
   function initializePlugin() {
-  const SCRIPT_VERSION = '1.1.1';
+  const SCRIPT_VERSION = '1.1.2';
 
   // ===== 功能开关 =====
   // true = 开启，false = 关闭。修改后保存脚本并刷新斯维垦页面即可生效。
@@ -449,6 +449,7 @@
     mapSummaries: 'sveaverkenGmDeviceMapSummariesV1',
     pendingMapSummary: 'sveaverkenGmPendingMapSummaryV1',
     networkLatencies: 'sveaverkenGmDeviceNetworkLatenciesV1',
+    autoClearDate: 'sveaverkenGmSnMarkerAutoClearDateV1',
   };
 
   const PALETTES = {
@@ -646,6 +647,9 @@
   const ABNORMAL_DEVICE_PAGE_SIZE = 100;
   const ABNORMAL_DEVICE_SNAPSHOT_REFRESH_MS = 15 * 1000;
   const ABNORMAL_DEVICE_SNAPSHOT_RETRY_MS = 5 * 1000;
+  const ACCESS_MARKER_AUTO_CLEAR_HOUR = 8;
+  const ACCESS_MARKER_AUTO_CLEAR_MINUTE = 30;
+  const ACCESS_MARKER_AUTO_CLEAR_CHECK_MS = 30 * 1000;
   const NETWORK_LATENCY_REFRESH_MS = 5 * 1000;
   const VIDEO_METRICS_SAMPLE_MS = 5 * 1000;
   const VIDEO_METRICS_REFRESH_MS = 1000;
@@ -719,6 +723,7 @@
   let abnormalFilterActive = false;
   let clearArmed = false;
   let clearTimer = null;
+  let accessMarkerAutoClearTimer = null;
   let jumpInProgress = false;
   let jumpStateTimer = null;
   let lastNetworkLatency = { sn: '', value: '' };
@@ -1505,6 +1510,55 @@
     return String((element && element.textContent) || '').replace(/\s+/g, '');
   }
 
+  function isActuallyVisible(element) {
+    if (!(element instanceof Element) || !element.isConnected || element.hidden) return false;
+
+    let node = element;
+    while (node && node.nodeType === Node.ELEMENT_NODE) {
+      if (node.hidden || node.getAttribute('aria-hidden') === 'true') return false;
+      const style = window.getComputedStyle(node);
+      if (
+        style.display === 'none' ||
+        style.visibility === 'hidden' ||
+        style.visibility === 'collapse' ||
+        style.contentVisibility === 'hidden'
+      ) return false;
+      const opacity = Number.parseFloat(style.opacity);
+      if (Number.isFinite(opacity) && opacity <= 0.01) return false;
+      node = node.parentElement;
+    }
+
+    const rect = element.getBoundingClientRect();
+    return rect.width > 1 && rect.height > 1;
+  }
+
+  function findVisibleDetailBackControl() {
+    const aliases = ['返回', '返回上一页', 'back', 'go back', 'zurück', 'retour', 'terug'];
+    const candidates = [...document.querySelectorAll(
+      'button, a, [role="button"], .el-page-header__back, .arco-page-header-back, [class*="back"]'
+    )].filter(isActuallyVisible);
+
+    const labelled = candidates.find(element => {
+      const values = [
+        compactText(element),
+        element.getAttribute('aria-label'),
+        element.getAttribute('title')
+      ];
+      return values.some(value => value && nativeTextIncludes(value, aliases));
+    });
+    if (labelled) return labelled;
+
+    // The site uses a text-less icon button for the in-page back action. Keep
+    // this fallback constrained to the top-left control area so it cannot pick
+    // unrelated actions further down the device page.
+    return candidates.find(element => {
+      const rect = element.getBoundingClientRect();
+      if (rect.left > 260 || rect.top > 220 || rect.width > 80 || rect.height > 64) return false;
+      if (!element.querySelector('svg, i, [class*="icon"]')) return false;
+      return compactText(element).length === 0;
+    }) || null;
+  }
+
   function parseInteger(text) {
     const match = String(text || '').replace(/,/g, '').match(/\d+/);
     return match ? Number(match[0]) : null;
@@ -1685,22 +1739,44 @@
     setJumpButtonState('busy', tr('正在切换并刷新…'));
 
     try {
-      // 导航到真实设备页后，再对页面控件执行原生 click()，确保走站点自己的
-      // 切换和请求逻辑，而不是只改脚本内部状态或视觉样式。
+      // From a device detail page, use the site's own return arrow first. This
+      // keeps the click in the current business iframe and is much faster than
+      // asking the outer workspace to reopen the whole 推料机 menu.
+      const entry = await waitForValue(() => {
+        const filter = findVisibleAbnormalFilter();
+        if (filter) return { filter };
+        const back = findVisibleDetailBackControl();
+        return back ? { back } : null;
+      }, 15000, 80);
+
+      if (entry.back) entry.back.click();
+
       const controls = await waitForValue(() => {
         const tab = findVisibleAllDevicesTab();
         const filter = findVisibleAbnormalFilter();
         return tab && filter ? { tab, filter } : null;
       }, 15000);
 
-      controls.tab.click();
-      await waitForDeviceTableSettled(15000);
+      if (!allDevicesTabIsActive(controls.tab)) {
+        controls.tab.click();
+        await waitForDeviceTableSettled(15000);
+      } else if (isDeviceTableLoading()) {
+        await waitForDeviceTableSettled(15000);
+      }
       await clickAbnormalFilterAndWait();
 
       writePendingJump(false);
       setJumpButtonState('success', tr('已进入并刷新'));
       scheduleJumpButtonReset(2200);
     } catch (error) {
+      // If the native back button was not available, retain the previous safe
+      // fallback: ask the outer shell to click 设备管理 -> 推料机.
+      if (!isDeviceListPage()) {
+        writePendingJump(true);
+        setJumpButtonState('busy', tr('正在通过设备菜单打开…'));
+        void navigateToDeviceListRoute();
+        return;
+      }
       writePendingJump(false);
       setJumpButtonState('error', tr('跳转失败，点击重试'));
       scheduleJumpButtonReset(4200);
@@ -1875,18 +1951,27 @@
     }, 1500);
   }
 
+  function isDeviceDetailPage() {
+    if (location.pathname !== DEVICE_LIST_PATH || isDeviceListPage()) return false;
+    return Boolean(
+      findVisibleDetailBackControl() ||
+      document.querySelector('.tab-item.active')
+    );
+  }
+
   function requestAbnormalJump() {
     if (!FEATURE_FLAGS.abnormalJump || jumpInProgress) return;
     captureNavigationContext();
+    writePendingJump(true);
 
-    // 设备详情页也使用 /visionpush 路径。只带 type=detail 或不属于列表页时，
-    // 都必须先回到真正的列表路由，不能原地等待不存在的筛选控件。
-    if (!isDeviceListPage()) {
+    // A device detail page can return with its own back arrow. Other pages still
+    // use the workspace menu bridge so the shortcut remains available globally.
+    if (!isDeviceListPage() && !isDeviceDetailPage()) {
+      writePendingJump(false);
       navigateToDeviceListRoute();
       return;
     }
 
-    writePendingJump(true);
     performAbnormalJump();
   }
 
@@ -2054,14 +2139,13 @@
   }
 
   function isRemoteControlTabActive() {
-    const tabs = [...document.querySelectorAll('.tab-item')]
-      .filter(element => element.getClientRects().length);
-    if (tabs.length === 0) {
-      const mapShow = readMapShowElement();
-      return Boolean(mapShow && mapShow.getClientRects().length);
-    }
+    // Never infer the remote-control tab from an old .map-show node. During SPA
+    // navigation the previous device DOM can remain briefly mounted, which
+    // caused the video metrics panel to leak into other device modules.
+    const tabs = [...document.querySelectorAll('.tab-item')].filter(isActuallyVisible);
     return tabs.some(element =>
-      element.classList.contains('active') && nativeTextMatches(compactText(element), NATIVE_LABELS.remoteControl)
+      element.classList.contains('active') &&
+      nativeTextMatches(compactText(element), NATIVE_LABELS.remoteControl)
     );
   }
 
@@ -2485,7 +2569,7 @@
       ...document.querySelectorAll('.btn-wrap button'),
     ];
     return candidates.find(button =>
-      button.getClientRects().length > 0 && nativeTextMatches(compactText(button), NATIVE_LABELS.emergencyStop)
+      isActuallyVisible(button) && nativeTextMatches(compactText(button), NATIVE_LABELS.emergencyStop)
     ) || null;
   }
 
@@ -2493,7 +2577,7 @@
     const candidates = [...new Set([
       ...document.querySelectorAll('.part-camera img.video-img'),
       ...document.querySelectorAll('.camera-wrap img.video-img'),
-    ])].filter(image => image.getClientRects().length > 0);
+    ])].filter(isActuallyVisible);
     if (candidates.length < 2) return candidates[0] || null;
     return candidates.sort((left, right) => {
       const leftRect = left.getBoundingClientRect();
@@ -2503,8 +2587,7 @@
   }
 
   function visibleDetailTabs() {
-    return [...document.querySelectorAll('.tab-item')]
-      .filter(element => element.getClientRects().length > 0);
+    return [...document.querySelectorAll('.tab-item')].filter(isActuallyVisible);
   }
 
   function findVisibleDetailTab(aliases) {
@@ -6522,6 +6605,57 @@
     renderWidget();
   }
 
+  function chinaDateClock(now = new Date()) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: CHINA_TIME_ZONE,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      }).formatToParts(now);
+      const value = type => Number(parts.find(part => part.type === type)?.value);
+      const year = value('year');
+      const month = value('month');
+      const day = value('day');
+      const hour = value('hour');
+      const minute = value('minute');
+      if ([year, month, day, hour, minute].every(Number.isFinite)) {
+        return {
+          dateKey: year + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0'),
+          minutes: hour * 60 + minute
+        };
+      }
+    } catch {}
+
+    return {
+      dateKey: now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0'),
+      minutes: now.getHours() * 60 + now.getMinutes()
+    };
+  }
+
+  function checkDailyAccessMarkerClear() {
+    if (!FEATURE_FLAGS.accessMarker) return;
+    const clock = chinaDateClock();
+    if (clock.minutes < ACCESS_MARKER_AUTO_CLEAR_HOUR * 60 + ACCESS_MARKER_AUTO_CLEAR_MINUTE) return;
+
+    const lastClearedDate = String(gm.get(KEYS.autoClearDate, '') || '');
+    if (lastClearedDate === clock.dateKey) return;
+
+    // Persist the run date first so several open tabs cannot repeatedly erase a
+    // marker created immediately after 08:30.
+    gm.set(KEYS.autoClearDate, clock.dateKey);
+    clearAll();
+  }
+
+  function startDailyAccessMarkerClear() {
+    if (!FEATURE_FLAGS.accessMarker || accessMarkerAutoClearTimer) return;
+    window.setTimeout(checkDailyAccessMarkerClear, 800);
+    accessMarkerAutoClearTimer = window.setInterval(checkDailyAccessMarkerClear, ACCESS_MARKER_AUTO_CLEAR_CHECK_MS);
+  }
+
   function resetClearButton() {
     clearArmed = false;
     if (clearTimer) {
@@ -8190,6 +8324,7 @@
 
   abnormalFilterActive = detectAbnormalFilterFromPage();
   applyAllMarks();
+  startDailyAccessMarkerClear();
 
   // Recalculate FPS, silence state, frame gaps and vehicle network latency even
   // when the stream stops producing src mutations. This timer also continues
