@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         斯维垦设备 SN 访问标记
 // @namespace    https://sveaverken-sn-marker.local/
-// @version      1.1.2
+// @version      1.1.53
 // @updateURL    https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@main/sveaverken-sn-marker.user.js
 // @downloadURL  https://cdn.jsdelivr.net/gh/liuguangheng0-design/sveaverken-sn-marker@main/sveaverken-sn-marker.user.js
 // @homepageURL  https://github.com/liuguangheng0-design/sveaverken-sn-marker
@@ -18,9 +18,6 @@
 // @grant        GM_download
 // @grant        unsafeWindow
 // ==/UserScript==
-
-(() => {
-  'use strict';
 
   // ===== EARLY VIDEO WEBSOCKET CAPTURE =====
   // Capture the native camera socket before Vue mounts. Recovery uses the exact
@@ -92,7 +89,7 @@
     }
 
     const bridge = {
-      version: '1.1.2',
+      version: '1.1.15',
       get(sn) {
         const entry = capturedBySn[String(sn || '').trim().toUpperCase()] || null;
         return entry ? { ...entry } : null;
@@ -149,13 +146,12 @@
     }
   })();
   // ===== END EARLY VIDEO WEBSOCKET CAPTURE =====
-})();
 
 (() => {
   'use strict';
 
   function initializePlugin() {
-  const SCRIPT_VERSION = '1.1.2';
+  const SCRIPT_VERSION = '1.1.53';
 
   // ===== 功能开关 =====
   // true = 开启，false = 关闭。修改后保存脚本并刷新斯维垦页面即可生效。
@@ -164,9 +160,12 @@
     accessMarker: true,   // 异常设备访问标记、颜色面板、访问记录
     abnormalJump: true,   // 右下角“异常列表”快捷跳转
     mapSummary: true,     // 地图名称、节点、所在国家摘要
+    nativeMapName: true,  // 远程控制原生地图名称清洗与路径展示
+    mapSelectLabels: true,// 远程控制地图下拉框的可见名称装饰
+    taskPathNames: true,  // 任务管理主表路径名称展示
     networkLatency: true, // 视频指标栏内的车机网络延迟
     videoMetrics: true,   // 远程控制实时画面质量（帧率、帧间隔、网络延迟）
-    videoAutoRecovery: true, // 首次进入远程控制时画面未加载，直接重连视频 WebSocket 并刷新接收画面
+    videoAutoRecovery: true, // 画面中断时在当前页面直接重连视频 WebSocket，最多重试 20 次
     fillLight: true,      // 补光灯快捷控制
     abnormalRecords: true,// 最近 10 条设备异常及接口读取
     repairRecords: true,  // 维保记录及接口读取
@@ -406,6 +405,8 @@
   const NATIVE_LABELS = Object.freeze({
     deviceManagement: ['设备管理', 'device management', 'device details', 'view details', 'details', 'gestion des appareils', 'apparaatbeheer', 'geräteverwaltung'],
     stacker: ['推料机', 'stacker', 'empileur', 'stapelaar', 'stapler'],
+    fecalPusher: ['推粪机', 'fecal pusher', 'manure pusher', 'slurry pusher', 'muck pusher'],
+    remover: ['吸粪机', '吸污机', 'slurry remover', 'manure remover', 'slurry suction machine', 'manure suction machine', 'fecal suction machine'],
     logAlarm: ['日志告警', 'alarm logs', 'alert logs', 'journaux d’alerte', 'waarschuwingslogs', 'protokollwarnungen'],
     allDevices: ['所有设备', '全部设备', 'all devices', 'tous les appareils', 'alle apparaten', 'alle geräte'],
     remoteControl: ['远程控制', 'remote control', 'télécommande', 'afstandsbediening', 'fernsteuerung'],
@@ -420,10 +421,14 @@
     enabledState: ['已开启', 'on', 'enabled', 'activé', 'ingeschakeld', 'eingeschaltet'],
     disabledState: ['已关闭', 'off', 'disabled', 'désactivé', 'uitgeschakeld', 'ausgeschaltet'],
     highSpeed: ['高速', 'high speed', 'vitesse élevée', 'hoge snelheid', 'hohe geschwindigkeit'],
+    selectNode: ['选择节点', 'select node', 'choose node', 'sélectionner le nœud', 'knooppunt selecteren', 'knoten auswählen'],
+    confirm: ['确定', 'confirm', 'ok', 'confirmer', 'bevestigen', 'bestätigen'],
     deviceEscape: ['设备脱困模式', 'device escape mode', 'escape mode', 'mode d’évasion', 'ontsnappingsmodus', 'gerätebefreiungsmodus'],
     emergencyStop: ['紧急停止', 'emergency stop', 'arrêt d’urgence', 'noodstop', 'not-aus'],
     currentCoordinate: ['当前坐标', 'current coordinates', 'coordonnées actuelles', 'huidige coördinaten', 'aktuelle koordinaten'],
     deviceSn: ['设备SN', 'device SN', 'device serial number', 'apparaat-SN', 'geräte-SN'],
+    deviceName: ['设备名称', 'device name', 'nom de l’appareil', 'apparaatnaam', 'gerätename'],
+    workPath: ['作业路径', 'work path', 'job path', 'chemin de travail', 'werkpad', 'arbeitspfad'],
     videoLogs: ['视频/日志', '视频日志', '日志视频', 'video/logs', 'video logs', 'log videos', 'vidéo/journaux']
   });
 
@@ -433,11 +438,13 @@
   // 外层工作台和业务 iframe 是不同源。外层只安装一个很小的菜单桥接：
   // 收到业务页请求后，真实点击左侧“设备管理 -> 推料机”，而不是刷新整页。
   if (window.top === window && location.origin === WORKSPACE_SHELL_ORIGIN) {
-    pluginLocale = detectBusinessPluginLocale();
-    document.documentElement.dataset.sveavPluginLocale = pluginLocale;
-    captureWorkspacePluginLanguageOnce();
+    runApplyStep('workspace locale initialization', () => {
+      pluginLocale = detectBusinessPluginLocale();
+      document.documentElement.dataset.sveavPluginLocale = pluginLocale;
+      captureWorkspacePluginLanguageOnce();
+    });
     if (FEATURE_FLAGS.abnormalJump || FEATURE_FLAGS.videoPreview) {
-      installWorkspaceShellBridge();
+      runApplyStep('workspace menu bridge initialization', installWorkspaceShellBridge);
     }
     return;
   }
@@ -466,13 +473,24 @@
   };
 
   const DEFAULT_SETTINGS = { color: 'gray' };
+  // 仅用于地图摘要快照。平台异步加载时会把临时占位符写成“-”，
+  // 该值不能被视为真实地图，也不能冻结成本次进入设备的唯一快照。
+  const MAP_SUMMARY_PLACEHOLDER_NAMES = new Set([
+    '-', '--', '---', '—', '——', '–', '...', '…', 'n/a', 'na',
+    'null', 'undefined', 'loading', '加载中', '未加载', '请选择', '暂无'
+  ]);
   const PENDING_MAP_MAX_AGE = 30 * 60 * 1000;
   const DEVICE_LIST_PATH = '/visionpush';
+  const DEVICE_MODULE_DEFINITIONS = Object.freeze({
+    '/visionpush': Object.freeze({ path: '/visionpush', labelZh: '推料机', labelEn: 'stacker', listType: 'list', hasAbnormalFilter: true }),
+    '/fecalPusher': Object.freeze({ path: '/fecalPusher', labelZh: '推粪机', labelEn: 'fecal pusher', listType: 'list', hasAbnormalFilter: false }),
+    '/remover': Object.freeze({ path: '/remover', labelZh: '吸粪机', labelEn: 'remover', listType: null, hasAbnormalFilter: false })
+  });
   const JUMP_PENDING_KEY = 'sveaverkenGmAbnormalJumpPendingV1';
   const NAV_CONTEXT_KEY = 'sveaverkenGmNavigationContextV1';
   const AUTH_QUERY_KEYS = ['token', 'loadType', 'from', 'lang', 'platformId'];
   const FAULT_RECORD_LIMIT = 10;
-  const FAULT_VISIBLE_RECORD_LIMIT = 5;
+  const RECORD_VISIBLE_ROW_LIMIT = 5;
   const FAULT_LOCATION_HIGHLIGHT_MIN_COUNT = 3;
   const FAULT_LOCATION_HIGHLIGHT_COLORS = Object.freeze([
     {
@@ -643,21 +661,24 @@
   const OPERATION_RECORD_API_PATH = '/ahgw/admin/push/device/operationlog/list';
   const OPERATION_RECORD_LIMIT = 10;
   const DEVICE_INFO_API_PATH = '/ahgw/admin/devicePush/getDeviceInfoBySn';
+  const FECAL_PUSHER_DEVICE_INFO_API_PATH = '/ahgw/admin/fecalPusher/getDeviceInfoBySn';
+  const DEVICE_PATH_API_PATH = '/ahgw/admin/push/device/devicePath';
+  const DEVICE_PATH_CACHE_TTL_MS = 5 * 60 * 1000;
+  const DEVICE_PATH_RETRY_MS = 60 * 1000;
   const ABNORMAL_DEVICE_API_PATH = '/ahgw/admin/devicePush/getDeviceInfoList';
   const ABNORMAL_DEVICE_PAGE_SIZE = 100;
   const ABNORMAL_DEVICE_SNAPSHOT_REFRESH_MS = 15 * 1000;
   const ABNORMAL_DEVICE_SNAPSHOT_RETRY_MS = 5 * 1000;
-  const ACCESS_MARKER_AUTO_CLEAR_HOUR = 8;
-  const ACCESS_MARKER_AUTO_CLEAR_MINUTE = 30;
-  const ACCESS_MARKER_AUTO_CLEAR_CHECK_MS = 30 * 1000;
   const NETWORK_LATENCY_REFRESH_MS = 5 * 1000;
   const VIDEO_METRICS_SAMPLE_MS = 5 * 1000;
   const VIDEO_METRICS_REFRESH_MS = 1000;
   const VIDEO_METRICS_UNSTABLE_AFTER_MS = 1000;
   const VIDEO_METRICS_STALLED_AFTER_MS = 3000;
   const VIDEO_AUTO_RECOVERY_GRACE_MS = 8 * 1000;
-  const VIDEO_AUTO_RECOVERY_RETRY_GAP_MS = 12 * 1000;
-  const VIDEO_AUTO_RECOVERY_MAX_ATTEMPTS = 3;
+  // 每次断流最多主动重连 20 次；失败后等待 10 秒；单次连接最多等待 7 秒。
+  // 第 20 次仍失败时停止本次自动重连，最长约 8 + 20 × 7 + 19 × 10 = 338 秒（5 分 38 秒）。
+  const VIDEO_AUTO_RECOVERY_RETRY_GAP_MS = 10 * 1000;
+  const VIDEO_AUTO_RECOVERY_MAX_ATTEMPTS = 20;
   const VIDEO_AUTO_RECOVERY_CONNECT_TIMEOUT_MS = 7 * 1000;
   const ALARM_VIDEO_SEARCH_TTL_MS = 2 * 60 * 1000;
   const ALARM_VIDEO_RANGE_MINUTES = 10;
@@ -703,19 +724,44 @@
     }
   };
 
-  pluginLocale = detectBusinessPluginLocale();
-  document.documentElement.dataset.sveavPluginLocale = pluginLocale;
+  runApplyStep('business locale initialization', () => {
+    pluginLocale = detectBusinessPluginLocale();
+    document.documentElement.dataset.sveavPluginLocale = pluginLocale;
+  });
   document.documentElement.dataset.sveavVersion = SCRIPT_VERSION;
   console.info('[SVEAV] v' + SCRIPT_VERSION + ' loaded');
 
-  let visited = normalizeVisited(gm.get(KEYS.visited, {}));
-  let settings = normalizeSettings(gm.get(KEYS.settings, DEFAULT_SETTINGS));
-  let managedWatches = normalizeManagedWatches(gm.get(KEYS.managed, {}));
-  let mapSummaries = normalizeMapSummaries(gm.get(KEYS.mapSummaries, {}));
-  let networkLatencies = normalizeNetworkLatencies(gm.get(KEYS.networkLatencies, {}));
-  let pendingMapSummary = normalizePendingMapSummary(gm.get(KEYS.pendingMapSummary, null));
+  let visited = {};
+  let settings = DEFAULT_SETTINGS;
+  let managedWatches = {};
+  let mapSummaries = {};
+  let networkLatencies = {};
+  let pendingMapSummary = null;
+  runApplyStep('visited state initialization', () => {
+    visited = normalizeVisited(gm.get(KEYS.visited, {}));
+  });
+  runApplyStep('settings state initialization', () => {
+    settings = normalizeSettings(gm.get(KEYS.settings, DEFAULT_SETTINGS));
+  });
+  runApplyStep('managed watch state initialization', () => {
+    managedWatches = normalizeManagedWatches(gm.get(KEYS.managed, {}));
+  });
+  runApplyStep('map summary state initialization', () => {
+    mapSummaries = normalizeMapSummaries(gm.get(KEYS.mapSummaries, {}));
+  });
+  runApplyStep('network latency state initialization', () => {
+    networkLatencies = normalizeNetworkLatencies(gm.get(KEYS.networkLatencies, {}));
+  });
+  runApplyStep('pending map summary state initialization', () => {
+    pendingMapSummary = normalizePendingMapSummary(gm.get(KEYS.pendingMapSummary, null));
+  });
   let detailMapSn = '';
+  let detailMapEntrySn = '';
+  let detailMapEntryKey = '';
+  let detailMapEntryPendingToken = '';
   let applyScheduled = false;
+  let lastAppliedRouteHref = '';
+  let accessReapplyTimers = [];
   let widgetHost = null;
   let widgetShadow = null;
   let panelOpen = false;
@@ -723,7 +769,6 @@
   let abnormalFilterActive = false;
   let clearArmed = false;
   let clearTimer = null;
-  let accessMarkerAutoClearTimer = null;
   let jumpInProgress = false;
   let jumpStateTimer = null;
   let lastNetworkLatency = { sn: '', value: '' };
@@ -733,12 +778,21 @@
   let videoMetricsLastFrameAt = 0;
   let videoMetricsLastFrameSrc = '';
   let videoMetricsLastGapMs = 0;
+  let videoMetricsSuppressedByTabClick = false;
+  let videoMetricsSuppressedHref = '';
+  let videoMetricsRefreshTimer = null;
+  let videoAutoRecoveryRefreshTimer = null;
   const videoAutoRecoveryState = {
     sn: '',
     missingSince: 0,
     attempts: 0,
     lastAttemptAt: 0,
+    retryAfterAt: 0,
+    lastFrameAt: 0,
+    lastFrameSrc: '',
     recovering: false,
+    exhausted: false,
+    lastFailure: '',
     socket: null,
     connectTimer: null,
     objectUrl: '',
@@ -749,6 +803,7 @@
   const operationRecordStates = new Map();
   const faultRecordExpandedSns = new Set();
   const networkLatencyStates = new Map();
+  const devicePathMappingStates = new Map();
   let alarmVideoSearchRunning = false;
   const abnormalDeviceSnapshot = {
     sns: null,
@@ -760,8 +815,10 @@
     error: null
   };
   let abnormalSnapshotRefreshTimer = null;
+  let lastAbnormalVisibleRowSignature = null;
+  let abnormalSnapshotFollowUpRequested = false;
 
-  captureNavigationContext();
+  runApplyStep('navigation context initialization', captureNavigationContext);
 
   function compactWorkspaceMenuText(element) {
     return String((element && element.textContent) || '').replace(/\s+/g, '');
@@ -798,9 +855,17 @@
     });
   }
 
-  async function openWorkspacePushFeederMenu() {
-    let pushFeeder = findWorkspaceMenuControl('推料机', true);
-    if (!pushFeeder) {
+  function workspaceDeviceMenuLabelForPath(pathValue) {
+    const path = String(pathValue || '').toLowerCase();
+    if (path.includes('fecalpusher')) return '推粪机';
+    if (path.includes('remover')) return '吸粪机';
+    return '推料机';
+  }
+
+  async function openWorkspaceDeviceMenu(devicePath = '/visionpush') {
+    const label = workspaceDeviceMenuLabelForPath(devicePath);
+    let control = findWorkspaceMenuControl(label, true);
+    if (!control) {
       const deviceGroup = findWorkspaceMenuControl('设备管理', true);
       if (!deviceGroup) throw new Error(tr('未找到左侧“设备管理”菜单', 'Could not find the Device Management menu'));
       const submenu = deviceGroup.closest('.el-sub-menu');
@@ -808,10 +873,10 @@
         (submenu && submenu.classList.contains('is-opened')) ||
         deviceGroup.getAttribute('aria-expanded') === 'true';
       if (!expanded) deviceGroup.click();
-      pushFeeder = await waitForWorkspaceMenuControl('推料机');
+      control = await waitForWorkspaceMenuControl(label);
     }
 
-    pushFeeder.click();
+    control.click();
     return true;
   }
 
@@ -944,95 +1009,101 @@
       if (event.origin !== APP_ORIGIN || !event.source || !event.data) return;
 
       if (event.data.type === WORKSPACE_BRIDGE_PING) {
-        postToBusiness(event.source, {
-          type: WORKSPACE_BRIDGE_PONG,
-          ok: true,
-          version: SCRIPT_VERSION
+        runApplyStep('workspace bridge ping', () => {
+          postToBusiness(event.source, {
+            type: WORKSPACE_BRIDGE_PONG,
+            ok: true,
+            version: SCRIPT_VERSION
+          });
         });
         return;
       }
 
       if (event.data.type === OPEN_VIDEO_REQUEST) {
-        if (!FEATURE_FLAGS.videoPreview) {
-          postToBusiness(event.source, {
-            type: OPEN_VIDEO_ACK,
-            id: typeof event.data.id === 'string' ? event.data.id : '',
-            ok: false,
-            version: SCRIPT_VERSION,
-            message: tr('查看视频功能已在脚本开关中关闭', 'Video preview is disabled in the script settings')
-          });
-          return;
-        }
-        const id = typeof event.data.id === 'string' ? event.data.id : '';
-        if (!id || id.length > 100 || !sourceFrame(event.source)) return;
-        if (videoNavigationInFlight) {
-          postToBusiness(event.source, {
-            type: OPEN_VIDEO_ACK,
-            id,
-            ok: false,
-            version: SCRIPT_VERSION,
-            message: tr('正在打开视频查询，请稍候', 'Opening the video search; please wait')
-          });
-          return;
-        }
-
-        videoNavigationInFlight = true;
-        openWorkspaceVideoMenu()
-          .then(() => {
+        runApplyStep('workspace video request', () => {
+          if (!FEATURE_FLAGS.videoPreview) {
             postToBusiness(event.source, {
               type: OPEN_VIDEO_ACK,
-              id,
-              ok: true,
-              version: SCRIPT_VERSION
+              id: typeof event.data.id === 'string' ? event.data.id : '',
+              ok: false,
+              version: SCRIPT_VERSION,
+              message: tr('查看视频功能已在脚本开关中关闭', 'Video preview is disabled in the script settings')
             });
-          })
-          .catch((error) => {
+            return;
+          }
+          const id = typeof event.data.id === 'string' ? event.data.id : '';
+          if (!id || id.length > 100 || !sourceFrame(event.source)) return;
+          if (videoNavigationInFlight) {
             postToBusiness(event.source, {
               type: OPEN_VIDEO_ACK,
               id,
               ok: false,
               version: SCRIPT_VERSION,
-              message: String(error && error.message ? error.message : error)
+              message: tr('正在打开视频查询，请稍候', 'Opening the video search; please wait')
             });
-          })
-          .finally(() => {
-            videoNavigationInFlight = false;
+            return;
+          }
+
+          videoNavigationInFlight = true;
+          void runAsyncStep('workspace video menu navigation', async () => {
+            try {
+              await openWorkspaceVideoMenu();
+              postToBusiness(event.source, {
+                type: OPEN_VIDEO_ACK,
+                id,
+                ok: true,
+                version: SCRIPT_VERSION
+              });
+            } catch (error) {
+              postToBusiness(event.source, {
+                type: OPEN_VIDEO_ACK,
+                id,
+                ok: false,
+                version: SCRIPT_VERSION,
+                message: String(error && error.message ? error.message : error)
+              });
+            } finally {
+              videoNavigationInFlight = false;
+            }
           });
+        });
         return;
       }
 
       if (event.data.type !== NAVIGATE_ABNORMAL_REQUEST) return;
-      if (!FEATURE_FLAGS.abnormalJump) {
-        postToBusiness(event.source, {
-          type: NAVIGATE_ABNORMAL_ACK,
-          ok: false,
-          version: SCRIPT_VERSION,
-          message: tr('异常列表快捷跳转已在脚本开关中关闭', 'The alarm-list shortcut is disabled in the script settings')
-        });
-        return;
-      }
-      if (!sourceFrame(event.source) || navigationInFlight) return;
-
-      navigationInFlight = true;
-      openWorkspacePushFeederMenu()
-        .then(() => {
-          postToBusiness(event.source, {
-            type: NAVIGATE_ABNORMAL_ACK,
-            ok: true,
-            version: SCRIPT_VERSION
-          });
-        })
-        .catch((error) => {
+      runApplyStep('workspace abnormal navigation request', () => {
+        if (!FEATURE_FLAGS.abnormalJump) {
           postToBusiness(event.source, {
             type: NAVIGATE_ABNORMAL_ACK,
             ok: false,
             version: SCRIPT_VERSION,
-            message: String(error && error.message ? error.message : error)
+            message: tr('异常列表快捷跳转已在脚本开关中关闭', 'The alarm-list shortcut is disabled in the script settings')
           });
-        })
-        .finally(() => {
-          navigationInFlight = false;
+          return;
+        }
+        if (!sourceFrame(event.source) || navigationInFlight) return;
+
+        navigationInFlight = true;
+        void runAsyncStep('workspace abnormal menu navigation', async () => {
+          try {
+            await openWorkspaceDeviceMenu(event.data.path);
+            postToBusiness(event.source, {
+              type: NAVIGATE_ABNORMAL_ACK,
+              ok: true,
+              version: SCRIPT_VERSION
+            });
+          } catch (error) {
+            postToBusiness(event.source, {
+              type: NAVIGATE_ABNORMAL_ACK,
+              ok: false,
+              version: SCRIPT_VERSION,
+              message: String(error && error.message ? error.message : error)
+            });
+          } finally {
+            navigationInFlight = false;
+          }
         });
+      });
     });
   }
 
@@ -1104,10 +1175,296 @@
     return match ? match[0] : '';
   }
 
+  // 地图摘要专用清洗。这里不修改共享的地图展示函数，确保任务管理、
+  // 远程控制原生地图字段和地图下拉框继续使用各自原有逻辑。
+  function normalizeMapSummaryMapName(value) {
+    const text = normalizeSummaryText(value);
+    if (!text) return '';
+    if (MAP_SUMMARY_PLACEHOLDER_NAMES.has(text.toLocaleLowerCase())) return '';
+    // 纯符号（尤其是加载占位符“-”）没有可识别名称，不写入摘要。
+    if (!/[A-Za-z0-9\u00C0-\u024F\u0400-\u04FF\u3400-\u9FFF]/.test(text)) return '';
+    return text;
+  }
+
+  function devicePathMappingKey(value) {
+    return normalizeSummaryText(value).toLowerCase();
+  }
+
+  function formatMapNameDisplayText(value) {
+    const text = normalizeSummaryText(value);
+    // 例如 “std23 replacement”：std23 是路径编码，地图名称只显示 replacement。
+    // 只改变展示文本，平台内部的地图名称和选项值仍保留完整原文。
+    return text.replace(/^std\d+\s+(?=\S)/i, '') || text;
+  }
+
+  function formatMapSummaryName(customName) {
+    return formatMapNameDisplayText(customName);
+  }
+
+  function isMapPathDisplayDuplicate(mapName, pathName) {
+    const displayedMapName = formatMapNameDisplayText(mapName);
+    const normalizedPathName = normalizeSummaryText(pathName);
+    if (!displayedMapName || !normalizedPathName) return false;
+    return devicePathMappingKey(displayedMapName) === devicePathMappingKey(normalizedPathName);
+  }
+
+  function formatMapSummaryPath(customName, pathName) {
+    const normalizedPathName = normalizeSummaryText(pathName);
+    // If both labels would look identical, the path adds no information.
+    // Keep the internal values untouched and only suppress the duplicate display.
+    return isMapPathDisplayDuplicate(customName, normalizedPathName) ? '' : normalizedPathName;
+  }
+
+  // 地图摘要独立格式化入口。路径接口返回的占位符不会进入摘要，
+  // 也不会影响远程控制原生字段、地图下拉框或任务管理的展示。
+  function formatMapSummaryDisplayName(mapName, pathRecord) {
+    const safeMapName = normalizeMapSummaryMapName(mapName);
+    if (!safeMapName) return '';
+    const safePathName = normalizeMapSummaryMapName(pathRecord && pathRecord.mapName);
+    const safeCustomName = normalizeMapSummaryMapName(pathRecord && pathRecord.customName);
+    if (!safePathName) return formatMapPathDisplayName(safeMapName, null);
+    return formatMapPathDisplayName(safeMapName, {
+      ...pathRecord,
+      mapName: safePathName,
+      customName: safeCustomName
+    });
+  }
+
+  function mapOptionLookupName(value) {
+    const text = normalizeSummaryText(value);
+    if (!text) return '';
+    const match = text.match(/^(.+?)\s*[\(（][^()（）]*[\)）]\s*$/);
+    return match && normalizeSummaryText(match[1])
+      ? normalizeSummaryText(match[1])
+      : text;
+  }
+
+  function stripMapPathDisplayDecoration(value) {
+    return normalizeSummaryText(value)
+      .replace(/\s*(?:[\(（]\s*(?:路径|path)\s*[:：][^()（）]*[\)）]|(?:路径|path)\s*[:：][^()（）]*)\s*$/i, '')
+      .trim();
+  }
+
+  function formatMapPathDisplayName(value, record = null) {
+    const text = stripMapPathDisplayDecoration(value);
+    const pathName = normalizeSummaryText(record && record.mapName);
+    const customName = normalizeSummaryText(record && record.customName);
+    if (!pathName) return text;
+    if (!customName || devicePathMappingKey(customName) === devicePathMappingKey(pathName)) {
+      return text || pathName;
+    }
+
+    const expected = `${pathName}(${customName})`;
+    return devicePathMappingKey(text) === devicePathMappingKey(expected)
+      ? text
+      : expected;
+  }
+
+  function normalizeDevicePathRecord(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const mapName = normalizeSummaryText(value.mapName ?? value.pathName);
+    if (!mapName) return null;
+    return {
+      id: normalizeSummaryText(value.id ?? value.pathId ?? value.devicePathId),
+      customName: normalizeSummaryText(value.customName),
+      mapName
+    };
+  }
+
+  function devicePathRecordKey(record) {
+    if (record.id) return `id:${record.id}`;
+    return `map:${devicePathMappingKey(record.mapName)}|custom:${devicePathMappingKey(record.customName)}`;
+  }
+
+  function collectDevicePathRecords(value, records, seen = new WeakSet(), depth = 0) {
+    if (!value || typeof value !== 'object' || depth > 10 || seen.has(value)) return records;
+    seen.add(value);
+
+    if (Array.isArray(value)) {
+      runEachStepResult(
+        'device path record array item',
+        value,
+        item => collectDevicePathRecords(item, records, seen, depth + 1)
+      );
+      return records;
+    }
+
+    const record = normalizeDevicePathRecord(value);
+    if (record) {
+      const key = devicePathRecordKey(record);
+      const existingIndex = records.findIndex(item => devicePathRecordKey(item) === key);
+      if (existingIndex < 0) {
+        records.push(record);
+      } else if (!records[existingIndex].customName && record.customName) {
+        records[existingIndex] = record;
+      }
+    }
+
+    const childScan = runApplyStepResult(
+      'device path record child scan',
+      () => Object.values(value)
+    );
+    if (childScan.ok) {
+      runEachStepResult(
+        'device path record child item',
+        childScan.value,
+        child => {
+          if (child && typeof child === 'object') {
+            collectDevicePathRecords(child, records, seen, depth + 1);
+          }
+        }
+      );
+    }
+    return records;
+  }
+
+  async function fetchDevicePathMappings(sn) {
+    const token = readSessionToken();
+    if (!token) throw new Error(tr('未找到登录凭证，请重新登录', 'Please sign in again; login credentials were not found'));
+    const language = readSessionLanguage();
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 30000);
+    try {
+      const response = await fetch(
+        `${APP_ORIGIN}${DEVICE_PATH_API_PATH}/${encodeURIComponent(sn)}?mapName=`,
+        {
+          method: 'GET',
+          credentials: 'include',
+          cache: 'no-store',
+          signal: controller.signal,
+          headers: {
+            Authorization: token,
+            language,
+            'Accept-Language': language,
+            'x-platform-header': PLATFORM_HEADER_VALUE
+          }
+        }
+      );
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(payload?.msg || tr(`接口返回 ${response.status}`, `API returned ${response.status}`));
+      }
+      const code = payload && payload.code;
+      if (code !== undefined && code !== null && Number(code) !== 0 && Number(code) !== 200) {
+        throw new Error(payload?.msg || tr('路径接口返回失败', 'Device-path API request failed'));
+      }
+      const records = [];
+      collectDevicePathRecords(payload, records);
+      return records;
+    } catch (error) {
+      if (error?.name === 'AbortError') throw new Error(tr('路径接口请求超时', 'Device-path API timed out'));
+      throw error;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+
+  function findDevicePathRecord(records, { id = '', customName = '', mapName = '' } = {}) {
+    if (!Array.isArray(records) || !records.length) return null;
+
+    const recordId = normalizeSummaryText(id);
+    if (recordId) {
+      const exact = records.find(record => record.id === recordId);
+      if (exact) return exact;
+    }
+
+    const customKey = devicePathMappingKey(customName);
+    const mapKey = devicePathMappingKey(mapName);
+    if (customKey) {
+      let matches = records.filter(record =>
+        devicePathMappingKey(record.customName) === customKey
+      );
+      if (matches.length === 1) return matches[0];
+      if (matches.length > 1 && mapKey) {
+        const narrowed = matches.filter(record =>
+          devicePathMappingKey(record.mapName) === mapKey
+        );
+        if (narrowed.length === 1) return narrowed[0];
+      }
+
+      // 例如 abn1a 没有 customName，平台下拉仍直接显示 mapName。
+      matches = records.filter(record =>
+        !record.customName && devicePathMappingKey(record.mapName) === customKey
+      );
+      if (matches.length === 1) return matches[0];
+    }
+
+    if (mapKey) {
+      const matches = records.filter(record =>
+        devicePathMappingKey(record.mapName) === mapKey
+      );
+      if (matches.length === 1) return matches[0];
+    }
+    return null;
+  }
+
+  function lookupDevicePathRecord(sn, customName, recordId = '', mapName = '') {
+    const normalizedSn = normalizeSn(sn);
+    const lookup = customName && typeof customName === 'object'
+      ? {
+          id: normalizeSummaryText(customName.id ?? customName.recordId),
+          customName: normalizeSummaryText(customName.customName ?? customName.name ?? customName.label),
+          mapName: normalizeSummaryText(customName.mapName ?? customName.pathName ?? customName.type)
+        }
+      : {
+          id: normalizeSummaryText(recordId),
+          customName: normalizeSummaryText(customName),
+          mapName: normalizeSummaryText(mapName)
+        };
+    if (
+      !isLikelySn(normalizedSn) ||
+      (!lookup.id && !lookup.customName && !lookup.mapName)
+    ) return null;
+
+    let state = devicePathMappingStates.get(normalizedSn);
+    if (!state) {
+      state = {
+        records: [],
+        fetchedAt: 0,
+        lastErrorAt: 0,
+        error: '',
+        promise: null
+      };
+      devicePathMappingStates.set(normalizedSn, state);
+    }
+
+    const now = Date.now();
+    const cacheExpired = !state.fetchedAt || now - state.fetchedAt >= DEVICE_PATH_CACHE_TTL_MS;
+    const retryReady = !state.lastErrorAt || now - state.lastErrorAt >= DEVICE_PATH_RETRY_MS;
+    if (cacheExpired && retryReady && !state.promise) {
+      state.promise = fetchDevicePathMappings(normalizedSn)
+        .then(records => {
+          state.records = records;
+          state.fetchedAt = Date.now();
+          state.lastErrorAt = 0;
+          state.error = '';
+          return records;
+        })
+        .catch(error => {
+          state.lastErrorAt = Date.now();
+          state.error = String(error && error.message ? error.message : error);
+          console.warn('[SVEAV Device Path]', normalizedSn, error);
+          return null;
+        })
+        .finally(() => {
+          state.promise = null;
+          scheduleApply();
+        });
+    }
+
+    return findDevicePathRecord(state.records, lookup);
+  }
+
+  function lookupDevicePathName(sn, customName, recordId = '', mapName = '') {
+    const record = lookupDevicePathRecord(sn, customName, recordId, mapName);
+    return normalizeSummaryText(record && record.mapName);
+  }
+
   function normalizeMapSummaryRecord(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
     const country = normalizeSummaryText(raw.country);
-    const mapName = normalizeSummaryText(raw.mapName);
+    const mapName = normalizeMapSummaryMapName(raw.mapName);
+    const rawMapName = normalizeMapSummaryMapName(raw.rawMapName) || mapName;
     const nodeNumber = normalizeMapNodeNumber(raw.nodeNumber);
     if (!country && !mapName && !nodeNumber) return null;
 
@@ -1115,7 +1472,9 @@
     return {
       country,
       mapName,
+      rawMapName,
       nodeNumber,
+      entryKey: normalizeSummaryText(raw.entryKey),
       firstAt: typeof raw.firstAt === 'string' ? raw.firstAt : lastAt,
       lastAt
     };
@@ -1137,10 +1496,12 @@
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
     const sn = normalizeSn(raw.sn);
     if (!isLikelySn(sn)) return null;
+    const clickedAt = typeof raw.clickedAt === 'string' ? raw.clickedAt : new Date().toISOString();
     return {
       sn,
       country: normalizeSummaryText(raw.country),
-      clickedAt: typeof raw.clickedAt === 'string' ? raw.clickedAt : new Date().toISOString()
+      clickedAt,
+      entryKey: normalizeSummaryText(raw.entryKey) || `${sn}|${clickedAt}`
     };
   }
 
@@ -1196,12 +1557,36 @@
       .sort((a, b) => (Date.parse(b[1].lastAt) || 0) - (Date.parse(a[1].lastAt) || 0));
   }
 
+  function readGmValueResult(name, fallback) {
+    if (typeof GM_getValue !== 'function') {
+      return { ok: false, value: fallback, error: new Error('GM_getValue is unavailable') };
+    }
+    try {
+      return { ok: true, value: GM_getValue(name, fallback), error: null };
+    } catch (error) {
+      return { ok: false, value: fallback, error };
+    }
+  }
+
+  // Merge paths must distinguish a real empty store from a temporary read
+  // failure. Falling back to the current tab memory keeps marking and undo
+  // usable, while callers that delete records can refuse to act on bad data.
+  function readLatestVisitedResult() {
+    const result = readGmValueResult(KEYS.visited, visited);
+    return { ok: result.ok, value: normalizeVisited(result.value), error: result.error };
+  }
+
+  function readLatestManagedWatchesResult() {
+    const result = readGmValueResult(KEYS.managed, managedWatches);
+    return { ok: result.ok, value: normalizeManagedWatches(result.value), error: result.error };
+  }
+
   function readLatestVisited() {
-    return normalizeVisited(gm.get(KEYS.visited, {}));
+    return readLatestVisitedResult().value;
   }
 
   function readLatestManagedWatches() {
-    return normalizeManagedWatches(gm.get(KEYS.managed, {}));
+    return readLatestManagedWatchesResult().value;
   }
 
   function saveVisited(value = visited) {
@@ -1261,7 +1646,7 @@
         pageNo,
         pageSize: ABNORMAL_DEVICE_PAGE_SIZE,
         deviceException: 1
-      });
+      }, { rawEnvelope: true });
       const page = extractAbnormalDevicePage(result);
 
       if (expectedCount === null) {
@@ -1291,19 +1676,41 @@
     return { sns, count: expectedCount };
   }
 
+  function stopAbnormalSnapshotRefresh() {
+    if (!abnormalSnapshotRefreshTimer) return;
+    window.clearTimeout(abnormalSnapshotRefreshTimer);
+    abnormalSnapshotRefreshTimer = null;
+  }
+
   function scheduleAbnormalSnapshotRefresh() {
-    if (abnormalSnapshotRefreshTimer || !abnormalFilterActive) return;
+    if (!isStackerModule() || !abnormalFilterActive) {
+      stopAbnormalSnapshotRefresh();
+      return;
+    }
+    if (abnormalSnapshotRefreshTimer) return;
     abnormalSnapshotRefreshTimer = window.setTimeout(async () => {
       abnormalSnapshotRefreshTimer = null;
-      if (!abnormalFilterActive) return;
-      await requestAbnormalDeviceSnapshot();
-      if (abnormalFilterActive) scheduleAbnormalSnapshotRefresh();
+      try {
+        if (!isStackerModule() || !abnormalFilterActive) return;
+        await requestAbnormalDeviceSnapshot();
+        if (isStackerModule() && abnormalFilterActive) scheduleAbnormalSnapshotRefresh();
+      } catch (error) {
+        // The marker feature owns this timer. A failed snapshot must not leak
+        // an unhandled rejection into unrelated enhancement callbacks.
+        console.warn('[SVEAV] abnormal snapshot refresh loop failed', error);
+      }
     }, ABNORMAL_DEVICE_SNAPSHOT_REFRESH_MS);
   }
 
   function requestAbnormalDeviceSnapshot({ force = false } = {}) {
-    if (!FEATURE_FLAGS.accessMarker) return null;
-    if (abnormalDeviceSnapshot.promise) return abnormalDeviceSnapshot.promise;
+    if (!FEATURE_FLAGS.accessMarker || !isStackerModule()) return null;
+    if (abnormalDeviceSnapshot.promise) {
+      // The visible abnormal rows changed while a request was already running.
+      // Fetch once more after it settles so the new list is not reconciled
+      // against the previous page/result.
+      if (force) abnormalSnapshotFollowUpRequested = true;
+      return abnormalDeviceSnapshot.promise;
+    }
 
     const now = Date.now();
     const fresh = abnormalDeviceSnapshot.sns &&
@@ -1319,11 +1726,16 @@
     abnormalDeviceSnapshot.requestedAt = now;
     const promise = fetchAllAbnormalDeviceSns()
       .then(({ sns, count }) => {
+        // SPA navigation can leave this request in flight after the user has
+        // already left the stacker list. Never reconcile a late response then.
+        if (!isStackerModule() || !abnormalFilterActive) return abnormalDeviceSnapshot;
         abnormalDeviceSnapshot.sns = sns;
         abnormalDeviceSnapshot.count = count;
         abnormalDeviceSnapshot.fetchedAt = Date.now();
         abnormalDeviceSnapshot.error = null;
-        reconcileManagedWatches(abnormalDeviceSnapshot);
+        runApplyStep('abnormal watch reconciliation', () => {
+          reconcileManagedWatches(abnormalDeviceSnapshot);
+        });
         scheduleApply();
         return abnormalDeviceSnapshot;
       })
@@ -1336,7 +1748,17 @@
       })
       .finally(() => {
         abnormalDeviceSnapshot.promise = null;
-        if (abnormalFilterActive) scheduleAbnormalSnapshotRefresh();
+        const needsFollowUp = abnormalSnapshotFollowUpRequested;
+        abnormalSnapshotFollowUpRequested = false;
+        // The request itself is caught above, but scheduling its follow-up can
+        // still throw. Keep that continuation inside the marker feature so a
+        // failed page probe cannot leak an unhandled rejection or stop other
+        // enhancement runners.
+        runApplyStep('abnormal snapshot reschedule', () => {
+          if (!isStackerModule() || !abnormalFilterActive) return;
+          if (needsFollowUp) void requestAbnormalDeviceSnapshot({ force: true });
+          else scheduleAbnormalSnapshotRefresh();
+        });
       });
 
     abnormalDeviceSnapshot.promise = promise;
@@ -1344,12 +1766,21 @@
   }
 
   function reconcileManagedWatches(snapshot = abnormalDeviceSnapshot) {
+    if (!isStackerModule()) return false;
     if (!snapshot || !(snapshot.sns instanceof Set) || !snapshot.fetchedAt) return false;
 
     // Merge both stores after the network request. Another tab may have added
-    // records while this snapshot was loading.
-    const latestVisited = readLatestVisited();
-    const latestWatches = readLatestManagedWatches();
+    // records while this snapshot was loading. A failed storage read is not an
+    // empty store: skip destructive reconciliation and retry on a later snapshot.
+    const latestVisitedRead = readLatestVisitedResult();
+    const latestWatchesRead = readLatestManagedWatchesResult();
+    if (!latestVisitedRead.ok || !latestWatchesRead.ok) {
+      console.warn('[SVEAV] abnormal watch reconciliation skipped: storage read failed',
+        latestVisitedRead.error || latestWatchesRead.error);
+      return false;
+    }
+    const latestVisited = latestVisitedRead.value;
+    const latestWatches = latestWatchesRead.value;
     const candidateSns = new Set([
       ...Object.keys(latestVisited),
       ...Object.keys(latestWatches)
@@ -1357,34 +1788,60 @@
     let visitedChanged = false;
     let watchesChanged = false;
 
+    const removedSns = [];
+
     for (const sn of candidateSns) {
-      const entry = latestVisited[sn];
-      const watch = latestWatches[sn];
+      // A single malformed/cached row must not abort reconciliation for every
+      // other SN. If this row probe throws, keep its historical record intact
+      // and let the next complete snapshot try again.
+      runApplyStep('abnormal watch reconcile ' + sn, () => {
+        const entry = latestVisited[sn];
+        const watch = latestWatches[sn];
 
-      if (!entry) {
-        if (watch) {
-          delete latestWatches[sn];
-          watchesChanged = true;
+        if (!entry) {
+          if (watch) {
+            delete latestWatches[sn];
+            watchesChanged = true;
+          }
+          return;
         }
-        continue;
-      }
 
-      const accessedAt = Date.parse((watch && watch.at) || entry.lastAt) || 0;
-      if (accessedAt >= snapshot.requestedAt) continue;
-      if (snapshot.sns.has(sn)) continue;
+        const accessedAt = Date.parse((watch && watch.at) || entry.lastAt) || 0;
+        if (accessedAt >= snapshot.requestedAt) return;
+        if (snapshot.sns.has(sn)) return;
 
-      // The full abnormal list proves this device is gone. Remove both records
-      // so a later reappearance starts unmarked again.
-      delete latestVisited[sn];
-      if (watch) delete latestWatches[sn];
-      visitedChanged = true;
-      watchesChanged = Boolean(watch) || watchesChanged;
+        // Protect only a row that is truly rendered in the current abnormal list.
+        // VXE keeps old <tr> nodes around during refreshes; treating those hidden
+        // cache rows as visible caused every disappeared device to stay marked.
+        const visibleRow = findVisibleDeviceRowBySn(sn);
+        if (visibleRow && rowLooksAbnormal(visibleRow)) return;
+
+        // A successful, complete API snapshot is authoritative. The page count can
+        // lag or differ temporarily, so it must not block cleanup forever. Remove
+        // both records so a later reappearance starts unmarked again.
+        delete latestVisited[sn];
+        if (watch) delete latestWatches[sn];
+        visitedChanged = true;
+        watchesChanged = Boolean(watch) || watchesChanged;
+        removedSns.push(sn);
+      });
     }
 
     visited = latestVisited;
     managedWatches = latestWatches;
-    if (watchesChanged) gm.set(KEYS.managed, managedWatches);
-    if (visitedChanged) gm.set(KEYS.visited, visited);
+    if (watchesChanged) {
+      runApplyStep('managed watches reconciliation persistence', () => {
+        gm.set(KEYS.managed, managedWatches);
+      });
+    }
+    if (visitedChanged) {
+      runApplyStep('visited reconciliation persistence', () => {
+        gm.set(KEYS.visited, visited);
+      });
+    }
+    if (removedSns.length) {
+      console.info('[SVEAV] removed abnormal-list markers for devices no longer present', removedSns);
+    }
     return visitedChanged;
   }
 
@@ -1393,11 +1850,13 @@
     const root = document.documentElement;
     if (!root) return;
 
-    root.style.removeProperty('--sveav-marker-color');
-    root.style.removeProperty('--sveav-marker-border');
-    root.style.setProperty('--sveav-marker-bg', palette.background);
-    root.classList.remove('sveav-marker-mode-background');
-    root.classList.remove('sveav-marker-mode-font');
+    if (root.style.getPropertyValue('--sveav-marker-color')) root.style.removeProperty('--sveav-marker-color');
+    if (root.style.getPropertyValue('--sveav-marker-border')) root.style.removeProperty('--sveav-marker-border');
+    if (root.style.getPropertyValue('--sveav-marker-bg') !== palette.background) {
+      root.style.setProperty('--sveav-marker-bg', palette.background);
+    }
+    if (root.classList.contains('sveav-marker-mode-background')) root.classList.remove('sveav-marker-mode-background');
+    if (root.classList.contains('sveav-marker-mode-font')) root.classList.remove('sveav-marker-mode-font');
   }
 
   function restoreCell(cell) {
@@ -1445,49 +1904,72 @@
         ? snCell.getAttribute('title')
         : '__NONE__';
     }
-    snCell.dataset.sveavSn = sn;
-    snCell.dataset.sveavLastAt = entry.lastAt;
-    snCell.dataset.sveavCount = String(entry.count);
-    snCell.title = tr(
+    if (snCell.getAttribute('data-sveav-sn') !== sn) snCell.dataset.sveavSn = sn;
+    if (snCell.getAttribute('data-sveav-last-at') !== entry.lastAt) snCell.dataset.sveavLastAt = entry.lastAt;
+    const countText = String(entry.count);
+    if (snCell.getAttribute('data-sveav-count') !== countText) snCell.dataset.sveavCount = countText;
+    const title = tr(
       `设备管理已访问\n最近访问：${formatDateTime(entry.lastAt)}\n累计次数：${entry.count} 次\n设备 SN：${sn}`,
       `Device management visited\nLast visit: ${formatDateTime(entry.lastAt)}\nTotal visits: ${entry.count}\nDevice SN: ${sn}`
     );
+    if (snCell.getAttribute('title') !== title) snCell.title = title;
   }
 
   function markRow(row, sn) {
     const entry = visited[sn];
-    if (!row || !entry) return;
+    if (!row || !entry) return false;
 
-    row.dataset.sveavSn = sn;
-    row.dataset.sveavLastAt = entry.lastAt;
-    row.dataset.sveavCount = String(entry.count);
+    let changed = false;
+    if (row.getAttribute('data-sveav-sn') !== sn) {
+      row.dataset.sveavSn = sn;
+      changed = true;
+    }
+    if (row.getAttribute('data-sveav-last-at') !== entry.lastAt) {
+      row.dataset.sveavLastAt = entry.lastAt;
+      changed = true;
+    }
+    const countText = String(entry.count);
+    if (row.getAttribute('data-sveav-count') !== countText) {
+      row.dataset.sveavCount = countText;
+      changed = true;
+    }
     // 整行只负责背景色，不改变字重、文字颜色、文本装饰或追加任何圆圈。
-    row.classList.add('sveav-sn-visited');
+    if (!row.classList.contains('sveav-sn-visited')) {
+      row.classList.add('sveav-sn-visited');
+      changed = true;
+    }
+    return changed;
   }
 
-  function markRowsForSn(sn, dataRow = findDeviceRowBySn(sn)) {
+  function markRowsForSn(sn, dataRow = findVisibleDeviceRowBySn(sn)) {
     if (!FEATURE_FLAGS.accessMarker) return false;
     if (!dataRow || !rowLooksAbnormal(dataRow)) return false;
     const normalized = normalizeSn(sn);
 
-    for (const row of document.querySelectorAll('tr[rowid]')) {
-      if (normalizeSn(row.getAttribute('rowid')) !== normalized) continue;
-      markRow(row, normalized);
+    for (const row of visibleDeviceRows()) {
+      runApplyStepResult('access marker row update', () => {
+        if (normalizeSn(row.getAttribute('rowid')) !== normalized) return false;
+        return markRow(row, normalized);
+      });
     }
 
     let snCell = null;
     for (const cell of dataRow.querySelectorAll('td')) {
-      if (cellSnFor(cell) === normalized) {
+      const cellResult = runApplyStepResult(
+        'access marker SN cell probe',
+        () => cellSnFor(cell) === normalized
+      );
+      if (cellResult.ok && cellResult.value) {
         snCell = cell;
         break;
       }
     }
-    setSnCellDetails(snCell, normalized);
+    runApplyStepResult('access marker SN cell details', () => setSnCellDetails(snCell, normalized));
     return true;
   }
 
   function hasDeviceManageAction() {
-    for (const row of document.querySelectorAll('tr[rowid]')) {
+    for (const row of visibleDeviceRows()) {
       for (const action of row.querySelectorAll('button, a, [role="button"]')) {
         if (nativeTextMatches(action.textContent, NATIVE_LABELS.deviceManagement)) return true;
       }
@@ -1501,8 +1983,45 @@
       'td[data-sveav-sn], td.sveav-sn-visited, td[data-sveav-original-title]'
     );
     for (const element of marked) {
-      if (element.tagName === 'TR') restoreRow(element);
-      else restoreCell(element);
+      runApplyStepResult('access marker element cleanup', () => {
+        if (element.tagName === 'TR') restoreRow(element);
+        else restoreCell(element);
+      });
+    }
+  }
+
+  function reconcileRowMarkers(desiredSns) {
+    const keep = desiredSns instanceof Set ? desiredSns : new Set(desiredSns || []);
+
+    // Remove stale row/cell markers, but leave rows that are still desired
+    // untouched. Re-adding identical classes and data attributes every apply
+    // made the page-wide MutationObserver schedule another apply forever.
+    for (const row of document.querySelectorAll('tr[data-sveav-sn], tr.sveav-sn-visited')) {
+      runApplyStepResult('access marker stale row cleanup', () => {
+        const currentSn = normalizeSn(row.getAttribute('rowid'));
+        const markedSn = normalizeSn(row.getAttribute('data-sveav-sn') || currentSn);
+        if (keep.has(markedSn) && (!isLikelySn(currentSn) || currentSn === markedSn)) return false;
+        restoreRow(row);
+        for (const cell of row.querySelectorAll(
+          'td[data-sveav-sn], td.sveav-sn-visited, td[data-sveav-original-title]'
+        )) {
+          runApplyStepResult('access marker stale row cell cleanup', () => restoreCell(cell));
+        }
+        return true;
+      });
+    }
+
+    for (const cell of document.querySelectorAll(
+      'td[data-sveav-sn], td.sveav-sn-visited, td[data-sveav-original-title]'
+    )) {
+      runApplyStepResult('access marker stale cell cleanup', () => {
+        const row = cell.closest('tr');
+        const currentSn = normalizeSn(row && row.getAttribute('rowid'));
+        const markedSn = normalizeSn(cell.getAttribute('data-sveav-sn') || currentSn);
+        if (keep.has(markedSn) && (!isLikelySn(currentSn) || currentSn === markedSn)) return false;
+        restoreCell(cell);
+        return true;
+      });
     }
   }
 
@@ -1532,31 +2051,81 @@
     return rect.width > 1 && rect.height > 1;
   }
 
+  function isBackControlContextAllowed(element) {
+    return !element.closest(
+      'form, input, textarea, select, [contenteditable="true"], ' +
+      '[role="dialog"], .arco-modal, .arco-popover, .arco-dropdown, .arco-select, .arco-picker'
+    );
+  }
+
+  function backControlScore(element) {
+    const rect = element.getBoundingClientRect();
+    return rect.left + rect.top * 1.5;
+  }
+
   function findVisibleDetailBackControl() {
     const aliases = ['返回', '返回上一页', 'back', 'go back', 'zurück', 'retour', 'terug'];
-    const candidates = [...document.querySelectorAll(
-      'button, a, [role="button"], .el-page-header__back, .arco-page-header-back, [class*="back"]'
-    )].filter(isActuallyVisible);
 
-    const labelled = candidates.find(element => {
-      const values = [
-        compactText(element),
-        element.getAttribute('aria-label'),
-        element.getAttribute('title')
-      ];
-      return values.some(value => value && nativeTextIncludes(value, aliases));
-    });
-    if (labelled) return labelled;
-
-    // The site uses a text-less icon button for the in-page back action. Keep
-    // this fallback constrained to the top-left control area so it cannot pick
-    // unrelated actions further down the device page.
-    return candidates.find(element => {
+    // The detail header uses a text-less SVG arrow. Prefer this exact icon and
+    // never fall back to any arbitrary blank control in the top-left corner:
+    // the device SN edit icon also lives there and must not be clicked.
+    const iconCandidates = [...document.querySelectorAll(
+      'svg.arco-icon-arrow-left, svg[class*="arrow-left"], [class*="icon-arrow-left"]'
+    )].filter(element => {
+      if (!isActuallyVisible(element) || !isBackControlContextAllowed(element)) return false;
       const rect = element.getBoundingClientRect();
-      if (rect.left > 260 || rect.top > 220 || rect.width > 80 || rect.height > 64) return false;
-      if (!element.querySelector('svg, i, [class*="icon"]')) return false;
-      return compactText(element).length === 0;
-    }) || null;
+      return rect.left <= 260 && rect.top <= 220 && rect.width <= 80 && rect.height <= 64;
+    }).sort((left, right) => backControlScore(left) - backControlScore(right));
+    if (iconCandidates.length) return iconCandidates[0];
+
+    // Keep a labelled fallback for other site versions, but limit candidate
+    // classes so a page-header style rule cannot match unrelated controls.
+    const labelled = [...document.querySelectorAll(
+      'button, a, [role="button"], .el-page-header__back, .arco-page-header-back'
+    )].filter(element => isActuallyVisible(element) && isBackControlContextAllowed(element))
+      .find(element => {
+        const values = [
+          compactText(element),
+          element.getAttribute('aria-label'),
+          element.getAttribute('title')
+        ];
+        return values.some(value => value && nativeTextIncludes(value, aliases));
+      });
+    return labelled || null;
+  }
+
+  function dispatchDetailBackClick(control) {
+    if (!control || !control.isConnected) return false;
+    const view = control.ownerDocument && control.ownerDocument.defaultView;
+    if (!view || typeof view.MouseEvent !== 'function') return false;
+    const PointerEventCtor = typeof view.PointerEvent === 'function' ? view.PointerEvent : view.MouseEvent;
+    const rect = control.getBoundingClientRect();
+    const clientX = rect.left + rect.width / 2;
+    const clientY = rect.top + rect.height / 2;
+    const common = {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      view,
+      clientX,
+      clientY,
+      screenX: clientX,
+      screenY: clientY,
+      button: 0,
+      detail: 1
+    };
+    const fire = (Ctor, type, extra) => {
+      control.dispatchEvent(new Ctor(type, { ...common, ...extra }));
+    };
+
+    // The Vue header listens to a complete pointer/mouse activation sequence on
+    // the SVG. A lone synthetic click is not enough in the embedded UOP frame.
+    fire(PointerEventCtor, 'pointerdown', { buttons: 1, pointerId: 1, pointerType: 'mouse', isPrimary: true });
+    fire(view.MouseEvent, 'mousedown', { buttons: 1 });
+    fire(PointerEventCtor, 'pointerup', { buttons: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true });
+    fire(view.MouseEvent, 'mouseup', { buttons: 0 });
+    fire(view.MouseEvent, 'click', { buttons: 0 });
+    return true;
   }
 
   function parseInteger(text) {
@@ -1571,6 +2140,19 @@
       if (isAbnormalFilterText(compactText(element))) return element;
     }
     return null;
+  }
+
+  function isAbnormalFilterSelected(filter) {
+    if (!filter) return false;
+    if (filter.classList.contains('arco-btn-outline')) return true;
+    if (filter.getAttribute('aria-pressed') === 'true') return true;
+
+    const closeIcon = filter.querySelector('.arco-icon-close');
+    if (!closeIcon) return false;
+    const style = window.getComputedStyle(closeIcon);
+    return style.display !== 'none' &&
+      style.visibility !== 'hidden' &&
+      closeIcon.getClientRects().length > 0;
   }
 
   function findVisibleAllDevicesTab() {
@@ -1614,13 +2196,15 @@
   }
 
   function isAbnormalJumpTargetReady() {
+    if (!isStackerModule()) return false;
     const tab = findVisibleAllDevicesTab();
     const filter = findVisibleAbnormalFilter();
     if (!tab || !filter || !allDevicesTabIsActive(tab)) return false;
+    if (isDeviceTableLoading() || !isAbnormalFilterSelected(filter)) return false;
 
+    // The selected state is authoritative. The visible record total can lag
+    // behind the current request, especially when the abnormal count is zero.
     const abnormalCount = parseInteger(compactText(filter));
-    const total = visibleRecordTotal();
-    if (abnormalCount === null || total === null || total !== abnormalCount) return false;
     if (abnormalCount === 0) return true;
 
     const rows = visibleDeviceRows();
@@ -1673,8 +2257,14 @@
   }
 
   async function clickAbnormalFilterAndWait() {
+    if (!isStackerModule()) {
+      throw new Error(tr('当前不在推料机模块', 'The stacker module is not active'));
+    }
     let lastError = null;
     for (let attempt = 0; attempt < 2; attempt += 1) {
+      if (!isStackerModule()) {
+        throw new Error(tr('当前不在推料机模块', 'The stacker module is not active'));
+      }
       const filter = findVisibleAbnormalFilter();
       if (!filter) throw new Error(tr('未找到异常筛选按钮', 'Could not find the alarm-filter button'));
       filter.click();
@@ -1721,41 +2311,68 @@
     hintElement.textContent = hint;
   }
 
+  function updateJumpButtonState(label, state, hint) {
+    return runApplyStep(label, () => setJumpButtonState(state, hint));
+  }
+
   function scheduleJumpButtonReset(delayMs = 1800) {
     if (jumpStateTimer) window.clearTimeout(jumpStateTimer);
     jumpStateTimer = window.setTimeout(() => {
-      jumpStateTimer = null;
-      setJumpButtonState('idle', tr('一键跳转并刷新'));
+      runApplyStep('abnormal jump button reset', () => {
+        jumpStateTimer = null;
+        setJumpButtonState('idle', tr('一键跳转并刷新'));
+      });
     }, delayMs);
   }
 
   async function performAbnormalJump() {
     if (!FEATURE_FLAGS.abnormalJump || jumpInProgress) return;
+    if (!isStackerModule()) {
+      writePendingJump(false);
+      return;
+    }
     jumpInProgress = true;
     if (jumpStateTimer) {
       window.clearTimeout(jumpStateTimer);
       jumpStateTimer = null;
     }
-    setJumpButtonState('busy', tr('正在切换并刷新…'));
 
     try {
-      // From a device detail page, use the site's own return arrow first. This
-      // keeps the click in the current business iframe and is much faster than
-      // asking the outer workspace to reopen the whole 推料机 menu.
-      const entry = await waitForValue(() => {
-        const filter = findVisibleAbnormalFilter();
-        if (filter) return { filter };
-        const back = findVisibleDetailBackControl();
-        return back ? { back } : null;
-      }, 15000, 80);
+      updateJumpButtonState('abnormal jump busy state', 'busy', tr('正在切换并刷新…'));
+      // On the device list, go straight to its abnormal filter. On a detail
+      // page, first click only the exact header arrow. Never look for a filter
+      // before leaving the detail page: stale hidden controls can otherwise be
+      // mistaken for the current list.
+      if (!isDeviceListPage()) {
+        const back = await waitForValue(findVisibleDetailBackControl, 15000, 80);
+        dispatchDetailBackClick(back);
+        await waitForValue(isDeviceListPage, 15000, 100);
+      }
+      if (!isStackerModule()) {
+        writePendingJump(false);
+        return;
+      }
 
-      if (entry.back) entry.back.click();
+      // 推粪机、吸粪机列表没有推料机专用的“所有设备 / 异常：N”控件。
+      // 对这两个模块，返回各自设备列表就是成功，绝不能再跳去推料机。
+      const moduleDefinition = currentDeviceModuleDefinition();
+      if (moduleDefinition && !moduleDefinition.hasAbnormalFilter) {
+        writePendingJump(false);
+        updateJumpButtonState('abnormal jump returned state', 'success', tr('已返回设备列表'));
+        scheduleJumpButtonReset(2200);
+        return;
+      }
 
       const controls = await waitForValue(() => {
+        if (!isStackerModule()) return null;
         const tab = findVisibleAllDevicesTab();
         const filter = findVisibleAbnormalFilter();
         return tab && filter ? { tab, filter } : null;
       }, 15000);
+      if (!isStackerModule()) {
+        writePendingJump(false);
+        return;
+      }
 
       if (!allDevicesTabIsActive(controls.tab)) {
         controls.tab.click();
@@ -1766,27 +2383,68 @@
       await clickAbnormalFilterAndWait();
 
       writePendingJump(false);
-      setJumpButtonState('success', tr('已进入并刷新'));
+      updateJumpButtonState('abnormal jump success state', 'success', tr('已进入并刷新'));
       scheduleJumpButtonReset(2200);
     } catch (error) {
-      // If the native back button was not available, retain the previous safe
-      // fallback: ask the outer shell to click 设备管理 -> 推料机.
+      // If the native back button was not available, keep the shortcut usable by
+      // asking the outer shell to open the current device module.
       if (!isDeviceListPage()) {
+        const moduleLabel = deviceModuleLabel(currentDeviceModuleDefinition());
         writePendingJump(true);
-        setJumpButtonState('busy', tr('正在通过设备菜单打开…'));
-        void navigateToDeviceListRoute();
+        updateJumpButtonState(
+          'abnormal jump fallback busy state',
+          'busy',
+          tr(`正在通过设备菜单打开${moduleLabel}…`, `Opening ${moduleLabel} from the device menu…`)
+        );
+        void runAsyncStep('abnormal jump fallback navigation', navigateToDeviceListRoute);
         return;
       }
       writePendingJump(false);
-      setJumpButtonState('error', tr('跳转失败，点击重试'));
+      updateJumpButtonState('abnormal jump error state', 'error', tr('跳转失败，点击重试'));
       scheduleJumpButtonReset(4200);
     } finally {
       jumpInProgress = false;
     }
   }
 
+  function normalizeDeviceModulePath(value) {
+    const path = String(value || '').split(/[?#]/, 1)[0].replace(/\/+$/, '');
+    return path || '/';
+  }
+
+  function findDeviceModuleDefinition(pathname = location.pathname) {
+    const path = normalizeDeviceModulePath(pathname);
+    const direct = DEVICE_MODULE_DEFINITIONS[path];
+    if (direct) return direct;
+    const lowerPath = path.toLowerCase();
+    const key = Object.keys(DEVICE_MODULE_DEFINITIONS).find(candidate => candidate.toLowerCase() === lowerPath);
+    return key ? DEVICE_MODULE_DEFINITIONS[key] : null;
+  }
+
+  function currentDeviceModuleDefinition() {
+    return findDeviceModuleDefinition(location.pathname);
+  }
+
+  function isStackerModule() {
+    return currentDeviceModuleDefinition()?.path === '/visionpush';
+  }
+
+  function isFecalPusherModule() {
+    return currentDeviceModuleDefinition()?.path === '/fecalPusher';
+  }
+
+  function supportsMapAndVideoMetrics() {
+    return isStackerModule() || isFecalPusherModule();
+  }
+
+  function deviceModuleLabel(moduleDefinition) {
+    return moduleDefinition
+      ? tr(moduleDefinition.labelZh, moduleDefinition.labelEn)
+      : tr('推料机', 'stacker');
+  }
+
   function isDeviceListPage() {
-    if (location.pathname !== DEVICE_LIST_PATH) return false;
+    if (!findDeviceModuleDefinition(location.pathname)) return false;
     const type = new URLSearchParams(location.search).get('type');
     return !type || type === 'list';
   }
@@ -1819,12 +2477,19 @@
 
   function buildDeviceListUrl() {
     const url = new URL(location.href);
-    url.pathname = DEVICE_LIST_PATH;
-    url.searchParams.set('type', 'list');
+    const moduleDefinition = findDeviceModuleDefinition(location.pathname);
+    url.pathname = moduleDefinition ? moduleDefinition.path : DEVICE_LIST_PATH;
+    if (moduleDefinition && moduleDefinition.listType) {
+      url.searchParams.set('type', moduleDefinition.listType);
+    } else if (moduleDefinition) {
+      url.searchParams.delete('type');
+    } else {
+      url.searchParams.set('type', 'list');
+    }
     for (const key of ['id', 'sn', 'deviceId', 'deviceSn']) url.searchParams.delete(key);
 
     // SPA 切换模块后内嵌页地址可能不再携带 token。合并首次加载时保存的鉴权
-    // 参数，避免直接改成 /visionpush 后进入没有数据的半成品页面。
+    // 参数，避免直接切换设备模块后进入没有数据的半成品页面。
     const saved = readNavigationContext();
     for (const key of AUTH_QUERY_KEYS) {
       if (!url.searchParams.get(key) && saved[key]) url.searchParams.set(key, saved[key]);
@@ -1893,7 +2558,11 @@
 
       window.addEventListener('message', onMessage);
       try {
-        window.top.postMessage({ type: NAVIGATE_ABNORMAL_REQUEST }, WORKSPACE_SHELL_ORIGIN);
+        const moduleDefinition = currentDeviceModuleDefinition();
+        window.top.postMessage({
+          type: NAVIGATE_ABNORMAL_REQUEST,
+          path: moduleDefinition ? moduleDefinition.path : DEVICE_LIST_PATH
+        }, WORKSPACE_SHELL_ORIGIN);
       } catch {
         finish(false);
       }
@@ -1919,48 +2588,63 @@
   }
 
   async function navigateToDeviceListRoute() {
+    if (!isStackerModule()) {
+      writePendingJump(false);
+      return;
+    }
     writePendingJump(true);
-    setJumpButtonState('busy', tr('正在切换到推料机列表…'));
+    const moduleLabel = deviceModuleLabel(currentDeviceModuleDefinition());
+    updateJumpButtonState(
+      'device list route busy state',
+      'busy',
+      tr(`正在切换到${moduleLabel}列表…`, `Switching to the ${moduleLabel} list…`)
+    );
 
     const targetUrl = buildDeviceListUrl();
 
     // 直接在浏览器打开业务页时没有外层工作台，只能让当前业务页进入列表。
     if (!isInsideWorkspaceShell()) {
-      location.assign(targetUrl);
+      runApplyStep('device list direct navigation', () => location.assign(targetUrl));
       return;
     }
 
     if (!postWorkspaceMenuUpdate(targetUrl)) {
       writePendingJump(false);
-      setJumpButtonState('error', tr('无法切换设备菜单，请重试'));
+      updateJumpButtonState('device list route error state', 'error', tr('无法切换设备菜单，请重试'));
       return;
     }
 
-    setJumpButtonState('busy', tr('正在刷新设备列表…'));
+    updateJumpButtonState('device list refresh busy state', 'busy', tr('正在刷新设备列表…'));
 
-    // 正常情况下，外层工作台收到 update_menu 后会立即切换到“推料机”并重载
-    // 业务 iframe；新 iframe 读取 pendingJump 后继续点击“所有设备 -> 异常：N”。
+    // 正常情况下，外层工作台收到 update_menu 后会立即切换到当前设备模块并重载
+    // 业务 iframe；新 iframe 读取 pendingJump 后继续处理当前模块的列表。
     // 若外层事件没有生效，则只让业务 iframe 进入列表，绝不刷新整个工作台。
     window.setTimeout(() => {
-      if (!document.documentElement || !document.documentElement.isConnected) return;
-      if (isDeviceListPage()) {
-        performAbnormalJump();
-        return;
-      }
-      location.assign(targetUrl);
+      void runAsyncStep('device list route fallback', async () => {
+        if (!document.documentElement || !document.documentElement.isConnected) return;
+        if (!isStackerModule()) {
+          writePendingJump(false);
+          return;
+        }
+        if (isDeviceListPage()) {
+          await performAbnormalJump();
+          return;
+        }
+        location.assign(targetUrl);
+      });
     }, 1500);
   }
 
   function isDeviceDetailPage() {
-    if (location.pathname !== DEVICE_LIST_PATH || isDeviceListPage()) return false;
-    return Boolean(
-      findVisibleDetailBackControl() ||
-      document.querySelector('.tab-item.active')
-    );
+    return Boolean(currentDeviceModuleDefinition()) && !isDeviceListPage();
   }
 
   function requestAbnormalJump() {
     if (!FEATURE_FLAGS.abnormalJump || jumpInProgress) return;
+    if (!isStackerModule()) {
+      writePendingJump(false);
+      return;
+    }
     captureNavigationContext();
     writePendingJump(true);
 
@@ -1968,11 +2652,11 @@
     // use the workspace menu bridge so the shortcut remains available globally.
     if (!isDeviceListPage() && !isDeviceDetailPage()) {
       writePendingJump(false);
-      navigateToDeviceListRoute();
+      void runAsyncStep('device list route request', navigateToDeviceListRoute);
       return;
     }
 
-    performAbnormalJump();
+    void runAsyncStep('abnormal detail jump request', performAbnormalJump);
   }
 
   function visibleRecordTotal() {
@@ -1999,6 +2683,7 @@
   function visibleDeviceRows() {
     const rows = [];
     for (const row of document.querySelectorAll('tr[rowid]')) {
+      if (!isActuallyVisible(row)) continue;
       const rowid = normalizeSn(row.getAttribute('rowid'));
       if (!isLikelySn(rowid)) continue;
       for (const cell of row.querySelectorAll('td')) {
@@ -2012,17 +2697,18 @@
   }
 
   function detectAbnormalFilterFromPage() {
+    if (!isStackerModule()) return false;
     const filter = findVisibleAbnormalFilter();
-    if (!filter) return false;
+    if (!filter || !isAbnormalFilterSelected(filter)) return false;
 
-    const abnormalCount = parseInteger(compactText(filter));
-    const total = visibleRecordTotal();
-    if (!abnormalCount || total !== abnormalCount) return false;
-
-    // “异常：N”本身没有持续选中的样式，因此用当前结果集共同判断：
-    // 总数等于异常数，且当前可见设备行全部属于异常状态。
-    const rows = visibleDeviceRows();
-    return rows.length > 0 && rows.every(rowLooksAbnormal);
+    // “异常：N”选中后按钮会变成 outline 样式并显示关闭图标。不要再用
+    // 可见总数或当前行文本推断状态：分页总数更新有延迟，而且 0 个异常时
+    // 表格没有数据行，但这仍然是有效的异常筛选结果。
+    //
+    // 不要在这里检查表格 loading。返回列表时 VXE 会短暂显示 loading，而
+    // 那一下会把 abnormalFilterActive 置为 false 并清除刚恢复的标记；等
+    // loading 消失后，页面不一定还会产生新的 DOM 变化来重新着色。
+    return true;
   }
 
   function isAbnormalFilterAction(action) {
@@ -2046,6 +2732,13 @@
       }
     }
     return null;
+  }
+
+  function findVisibleDeviceRowBySn(sn) {
+    const normalized = normalizeSn(sn);
+    return visibleDeviceRows().find(row => {
+      return normalizeSn(row.getAttribute('rowid')) === normalized;
+    }) || null;
   }
 
   function readDeviceColumn(row, headerText) {
@@ -2078,29 +2771,119 @@
     return '';
   }
 
+  function countryDisplayName(matchedKey) {
+    const timeZone = COUNTRY_TIME_ZONES[matchedKey];
+    if (!timeZone) return matchedKey;
+    const candidates = Object.keys(COUNTRY_TIME_ZONES)
+      .filter(name => COUNTRY_TIME_ZONES[name] === timeZone);
+    if (pluginLocale !== 'en-US') {
+      return candidates.find(name => /[\u3400-\u9fff]/.test(name)) || matchedKey;
+    }
+    return matchedKey;
+  }
+
+  function readCountryFromDeviceName(source) {
+    let text = '';
+    if (typeof source === 'string') {
+      text = source;
+    } else if (source && source.nodeType === Node.ELEMENT_NODE) {
+      const row = source.matches('tr[rowid]') ? source : source.closest('tr[rowid]');
+      if (row) text = readDeviceColumn(row, 'deviceName');
+      if (!text) {
+        const items = source.matches('.item') ? [source] : [...source.querySelectorAll('.item')];
+        for (const item of items) {
+          const label = item.querySelector(':scope > .label, :scope > .item-label, :scope > .item-title');
+          if (!label || !nativeTextStartsWith(compactText(label), NATIVE_LABELS.deviceName)) continue;
+          const value = item.querySelector(':scope > .value, :scope > .item-text');
+          text = normalizeSummaryText(value && (value.innerText || value.textContent || ''));
+          if (text) break;
+        }
+      }
+      if (!text) text = normalizeSummaryText(source.innerText || source.textContent || '');
+    }
+
+    const normalized = normalizeSummaryText(text).toLocaleLowerCase();
+    if (!normalized) return '';
+    const matchedKey = Object.keys(COUNTRY_TIME_ZONES)
+      .sort((left, right) => right.length - left.length)
+      .find(name => normalized.endsWith(name.toLocaleLowerCase()));
+    return matchedKey ? countryDisplayName(matchedKey) : '';
+  }
+
+  function readDetailDeviceName() {
+    // 推料机和推粪机的详情头部结构略有差异。先查已知容器，再对普通
+    // “设备名称”标签做一次精确兜底，确保直接打开详情页时也能识别国家。
+    const scopes = [
+      document.querySelectorAll('.base-content .item, .device-info .item, [class*="device-info"] .item'),
+      document.querySelectorAll('.item')
+    ];
+    for (const items of scopes) {
+      for (const item of items) {
+        const label = item.querySelector(':scope > .label, :scope > .item-label, :scope > .item-title');
+        if (!label || !nativeTextStartsWith(compactText(label), NATIVE_LABELS.deviceName)) continue;
+        const value = item.querySelector(':scope > .value, :scope > .item-text');
+        const text = normalizeSummaryText(value && (value.innerText || value.textContent || ''));
+        if (text) return text;
+      }
+    }
+    for (const label of document.querySelectorAll('.item-title, .item-label, .label')) {
+      if (!nativeTextStartsWith(compactText(label), NATIVE_LABELS.deviceName)) continue;
+      let value = label.nextElementSibling;
+      if (!value) continue;
+      const text = normalizeSummaryText(value.innerText || value.textContent || '');
+      if (text) return text;
+    }
+    return '';
+  }
+
   function rememberDeviceMapClick(sn, deviceRow) {
     const previous = mapSummaries[sn];
+    const clickedAt = new Date().toISOString();
     // 即使地图摘要关闭，也保留 SN 上下文，避免影响网络延迟等其他详情功能。
     const country = FEATURE_FLAGS.mapSummary
-      ? (readDeviceColumn(deviceRow, 'country') || (previous && previous.country) || '')
+      ? (readDeviceColumn(deviceRow, 'country')
+        || readCountryFromDeviceName(deviceRow)
+        || (previous && previous.country)
+        || '')
       : '';
     pendingMapSummary = {
       sn,
       country,
-      clickedAt: new Date().toISOString()
+      clickedAt,
+      entryKey: `${sn}|${clickedAt}|${Math.random().toString(36).slice(2, 10)}`
     };
     gm.set(KEYS.pendingMapSummary, pendingMapSummary);
   }
 
   function readMapShowElement() {
-    return document.querySelector('.map-show');
+    return [...document.querySelectorAll('.map-show')].find(isActuallyVisible) || null;
+  }
+
+  function readMapNameValueElement(element) {
+    if (!element) return '';
+    if (element.matches('input, textarea')) {
+      return normalizeSummaryText(element.value || element.getAttribute('value') || '');
+    }
+    const originalText = normalizeSummaryText(
+      element.dataset && element.dataset.sveavOriginalMapName
+    );
+    if (originalText) return originalText;
+
+    const clone = element.cloneNode(true);
+    runEachStepResult(
+      'native map name clone cleanup',
+      clone.querySelectorAll(
+        '.sveav-native-map-path-value, .sveav-map-path-value, .sveav-map-path-suffix, .sveav-task-path-suffix'
+      ),
+      decoration => decoration.remove()
+    );
+    return normalizeSummaryText(clone.textContent || element.textContent || '');
   }
 
   function readMapName(mapShow) {
-    if (!mapShow) return '';
     const scopes = [
-      mapShow.parentElement,
-      mapShow.closest('section, .el-card, .arco-card, .map-section, .detail-section'),
+      mapShow && mapShow.parentElement,
+      mapShow && mapShow.closest('section, .el-card, .arco-card, .map-section, .detail-section, .card'),
       document
     ].filter(Boolean);
 
@@ -2114,28 +2897,186 @@
       }
       if (!title) continue;
 
-      let value = title.nextElementSibling;
-      while (value && !value.classList.contains('item-text') && value !== mapShow) {
-        value = value.nextElementSibling;
+      const candidates = [];
+      let sibling = title.nextElementSibling;
+      while (sibling && sibling !== mapShow) {
+        candidates.push(sibling);
+        sibling = sibling.nextElementSibling;
       }
-      if (value && value.classList.contains('item-text')) {
-        const text = normalizeSummaryText(value.innerText || value.textContent || '');
-        if (text) return text;
+      if (mapShow && !candidates.includes(mapShow)) candidates.push(mapShow);
+
+      for (const candidate of candidates) {
+        const values = [
+          candidate,
+          ...candidate.querySelectorAll(
+            '.item-text, .arco-select-view-value, .arco-select-view-input, input'
+          )
+        ];
+        for (const value of values) {
+          const text = readMapNameValueElement(value);
+          if (text) return text;
+        }
       }
 
       const parent = title.parentElement;
-      const fallback = parent && parent.querySelector('.item-text');
-      if (fallback) {
-        const text = normalizeSummaryText(fallback.innerText || fallback.textContent || '');
-        if (text) return text;
+      if (parent) {
+        for (const fallback of parent.querySelectorAll(
+          '.item-text, .arco-select-view-value, .arco-select-view-input, input'
+        )) {
+          const text = readMapNameValueElement(fallback);
+          if (text) return text;
+        }
       }
     }
     return '';
   }
 
+  function readNativeMapNameValueElement() {
+    const mapShow = readMapShowElement();
+    const parent = mapShow && mapShow.parentElement;
+    if (!parent) return null;
+    const title = [...parent.querySelectorAll('.item-title')]
+      .find(candidate => nativeTextIncludes(compactText(candidate), NATIVE_LABELS.mapName));
+    if (!title) return null;
+
+    let value = title.nextElementSibling;
+    while (value && !value.classList.contains('item-text') && value !== mapShow) {
+      value = value.nextElementSibling;
+    }
+    if (value && value.classList.contains('item-text')) return value;
+    return parent.querySelector('.item-text');
+  }
+
+  function readNativeMapNameBaseText(element, suffix = null) {
+    if (!element) return '';
+    const pathSuffix = suffix || element.querySelector(':scope > .sveav-native-map-path-value');
+    return normalizeSummaryText(
+      [...element.childNodes]
+        .filter(node => node !== pathSuffix)
+        .map(node => node.textContent || '')
+        .join('')
+    );
+  }
+
+  function renderNativeMapNamePath(element, displayName, pathName) {
+    const currentSuffix = element.querySelector(':scope > .sveav-native-map-path-value');
+    if (readNativeMapNameBaseText(element, currentSuffix) !== displayName) {
+      // Keep the platform text node replaceable, then re-add our own suffix.
+      // Vue may repaint this field after a map change, so both parts are
+      // reconciled independently on every apply pass.
+      element.replaceChildren(document.createTextNode(displayName));
+    }
+
+    let suffix = element.querySelector(':scope > .sveav-native-map-path-value');
+    if (!pathName) {
+      if (suffix) suffix.remove();
+      return;
+    }
+    if (!suffix) {
+      suffix = document.createElement('span');
+      suffix.className = 'sveav-map-path-value sveav-native-map-path-value';
+      element.append(suffix);
+    }
+    if (suffix.textContent !== pathName) suffix.textContent = pathName;
+  }
+
+  function restoreNativeMapNameDisplay() {
+    for (const element of document.querySelectorAll('[data-sveav-original-map-name]')) {
+      runApplyStep('native map name restore item', () => {
+        const originalName = normalizeMapSummaryMapName(element.dataset.sveavOriginalMapName);
+        runEachStepResult(
+          'native map name suffix restore',
+          element.querySelectorAll(':scope > .sveav-native-map-path-value'),
+          suffix => suffix.remove()
+        );
+        if (originalName && readNativeMapNameBaseText(element) !== originalName) {
+          element.textContent = originalName;
+        }
+        delete element.dataset.sveavOriginalMapName;
+      });
+    }
+  }
+
+  function syncNativeMapNameDisplay() {
+    // This field is an independent feature. Never read from the map-summary DOM:
+    // its asynchronous render used to feed placeholders or the previous entry
+    // back into the native map selector.
+    if (
+      !FEATURE_FLAGS.nativeMapName ||
+      !supportsMapAndVideoMetrics() ||
+      !isRemoteControlTabActive()
+    ) {
+      restoreNativeMapNameDisplay();
+      return;
+    }
+
+    const element = readNativeMapNameValueElement();
+    if (!element) return;
+
+    const existingSuffix = element.querySelector(':scope > .sveav-native-map-path-value');
+    const visibleText = normalizeMapSummaryMapName(
+      readNativeMapNameBaseText(element, existingSuffix)
+    );
+    // Ignore platform loading placeholders such as "-" and keep the last real
+    // name until the actual map label arrives.
+    if (!visibleText) return;
+
+    const storedOriginal = normalizeMapSummaryMapName(element.dataset.sveavOriginalMapName);
+    let originalName = storedOriginal;
+    if (!originalName) {
+      originalName = visibleText;
+    } else if (
+      visibleText !== storedOriginal &&
+      visibleText !== formatMapNameDisplayText(storedOriginal)
+    ) {
+      // The native field changed independently after a map selection.
+      originalName = visibleText;
+    }
+
+    if (!originalName) return;
+    if (element.dataset.sveavOriginalMapName !== originalName) {
+      element.dataset.sveavOriginalMapName = originalName;
+    }
+    const context = resolveDetailMapContext();
+    const lookupName = mapOptionLookupName(originalName);
+    const pathRecord = context
+      ? lookupDevicePathRecord(context.sn, originalName, '', lookupName)
+      : null;
+    const displayName = formatMapPathDisplayName(originalName, pathRecord);
+    renderNativeMapNamePath(element, displayName, '');
+  }
+
+  function findVisibleNodeSelectionModal() {
+    return [...document.querySelectorAll('.arco-modal')].find(modal => {
+      if (!isActuallyVisible(modal)) return false;
+      const title = modal.querySelector('.arco-modal-title');
+      return title && nativeTextMatches(compactText(title), NATIVE_LABELS.selectNode);
+    }) || null;
+  }
+
+  function readSelectedNodeFromModal(modal) {
+    if (!modal) return '';
+    const radioInputs = [...modal.querySelectorAll('input[type="radio"]')];
+    const checkedInput = radioInputs.find(input => input.checked || input.matches(':checked'));
+    const checkedLabel = (checkedInput && checkedInput.closest('label'))
+      || modal.querySelector('label.arco-radio-checked')
+      || [...modal.querySelectorAll('label.arco-radio')]
+        .find(label => label.querySelector('input[type="radio"]:checked'));
+    const labelText = checkedLabel && (
+      checkedLabel.querySelector('.arco-radio-label')
+      || checkedLabel.querySelector('[class*="radio-label"]')
+      || checkedLabel
+    );
+    return normalizeMapNodeNumber(
+      labelText && (labelText.innerText || labelText.textContent || checkedLabel.textContent || '')
+    );
+  }
+
   function readActiveStepNumber() {
-    const node = document.querySelector('.step-item.active .step-order');
-    return normalizeMapNodeNumber(node && (node.innerText || node.textContent || ''));
+    const node = [...document.querySelectorAll('.step-item.active .step-order')]
+      .find(isActuallyVisible) || document.querySelector('.step-item.active .step-order');
+    if (node) return normalizeMapNodeNumber(node.innerText || node.textContent || '');
+    return readSelectedNodeFromModal(findVisibleNodeSelectionModal());
   }
 
   function isRemoteControlTabActive() {
@@ -2147,6 +3088,38 @@
       element.classList.contains('active') &&
       nativeTextMatches(compactText(element), NATIVE_LABELS.remoteControl)
     );
+  }
+
+  function findVisibleCameraEmergencyButton() {
+    const cameras = [...document.querySelectorAll('.part-camera')].filter(isActuallyVisible);
+    for (const camera of cameras) {
+      const button = [...camera.querySelectorAll('.btn-wrap button, .footer button, button')]
+        .find(candidate =>
+          isActuallyVisible(candidate) &&
+          nativeTextMatches(compactText(candidate), NATIVE_LABELS.emergencyStop)
+        );
+      if (button) return button;
+    }
+    return null;
+  }
+
+  function isRemoteControlLiveViewActive() {
+    if (!supportsMapAndVideoMetrics()) return false;
+    if (videoMetricsSuppressedByTabClick) {
+      if (videoMetricsSuppressedHref === location.href) return false;
+      videoMetricsSuppressedByTabClick = false;
+      videoMetricsSuppressedHref = '';
+    }
+
+    // The tab label alone is not enough during SPA transitions. Require the
+    // active remote-control tab and a visible camera with its emergency-stop
+    // control in the same live view before showing video-only UI.
+    if (document.visibilityState !== 'visible' || isDeviceListPage()) return false;
+    try {
+      const type = new URLSearchParams(location.search).get('type');
+      if (type && type !== 'detail') return false;
+    } catch {}
+    return isRemoteControlTabActive() && Boolean(findVisibleCameraEmergencyButton());
   }
 
   function readDetailSnFromLocation() {
@@ -2168,6 +3141,37 @@
     return Number.isFinite(clickedAt) && Date.now() - clickedAt <= PENDING_MAP_MAX_AGE;
   }
 
+  function ensureDetailMapEntryKey(sn, pending) {
+    const pendingToken = pending && pending.sn === sn
+      ? normalizeSummaryText(pending.entryKey)
+      : '';
+
+    // A real “设备管理” click always starts a new snapshot. Once that entry key
+    // is latched it remains stable even after the 30-minute pending context
+    // expires, so the same device visit never captures a second time.
+    if (pendingToken) {
+      if (
+        detailMapEntrySn !== sn ||
+        detailMapEntryPendingToken !== pendingToken ||
+        !detailMapEntryKey
+      ) {
+        detailMapEntrySn = sn;
+        detailMapEntryPendingToken = pendingToken;
+        detailMapEntryKey = `click:${pendingToken}`;
+      }
+      return detailMapEntryKey;
+    }
+
+    // Direct URL visits have no click timestamp. Use a per-document key so a
+    // reload or a fresh direct opening captures one new entry snapshot.
+    if (!detailMapEntryKey || detailMapEntrySn !== sn) {
+      detailMapEntrySn = sn;
+      detailMapEntryPendingToken = '';
+      detailMapEntryKey = `page:${sn}|${Date.now().toString(36)}|${Math.random().toString(36).slice(2, 10)}`;
+    }
+    return detailMapEntryKey;
+  }
+
   function resolveDetailMapContext() {
     const urlSn = readDetailSnFromLocation();
 
@@ -2179,7 +3183,15 @@
     mapSummaries = normalizeMapSummaries(gm.get(KEYS.mapSummaries, mapSummaries));
 
     const pending = pendingMapSummaryIsFresh() ? pendingMapSummary : null;
-    if (urlSn && detailMapSn && detailMapSn !== urlSn) detailMapSn = '';
+    if (
+      (urlSn && detailMapSn && detailMapSn !== urlSn) ||
+      (!urlSn && pending && detailMapSn && pending.sn !== detailMapSn)
+    ) {
+      detailMapSn = '';
+      detailMapEntrySn = '';
+      detailMapEntryKey = '';
+      detailMapEntryPendingToken = '';
+    }
     if (!detailMapSn) {
       if (urlSn) {
         detailMapSn = urlSn;
@@ -2191,33 +3203,59 @@
 
     const saved = mapSummaries[detailMapSn];
     const currentRow = findDeviceRowBySn(detailMapSn);
-    const rowCountry = readDeviceColumn(currentRow, 'country');
-    const country = (pending && pending.sn === detailMapSn
-      ? (pending.country || (saved && saved.country) || '')
-      : ((saved && saved.country) || '')) || rowCountry;
-    return { sn: detailMapSn, country };
+    const rowCountry = readDeviceColumn(currentRow, 'country')
+      || readCountryFromDeviceName(currentRow);
+    const detailCountry = readCountryFromDeviceName(readDetailDeviceName());
+    const currentCountry = rowCountry || detailCountry;
+    const country = pending && pending.sn === detailMapSn
+      ? (pending.country || currentCountry)
+      : (currentCountry || (saved && saved.country) || '');
+    return {
+      sn: detailMapSn,
+      country,
+      entryKey: ensureDetailMapEntryKey(detailMapSn, pending)
+    };
   }
 
-  function persistMapSummary(sn, country, mapName, nodeNumber) {
-    const previous = mapSummaries[sn];
+  function persistMapSummary(sn, country, mapName, nodeNumber, entryKey, rawMapName) {
+    const normalizedSn = normalizeSn(sn);
+    const normalizedCountry = normalizeSummaryText(country);
+    const normalizedMapName = normalizeMapSummaryMapName(mapName);
+    const normalizedRawMapName = normalizeMapSummaryMapName(rawMapName) || normalizedMapName;
+    const normalizedNodeNumber = normalizeMapNodeNumber(nodeNumber);
+    const normalizedEntryKey = normalizeSummaryText(entryKey);
     if (
-      previous &&
-      previous.country === country &&
-      previous.mapName === mapName &&
-      previous.nodeNumber === nodeNumber
+      !isLikelySn(normalizedSn) ||
+      !normalizedCountry ||
+      !normalizedMapName ||
+      !normalizedNodeNumber ||
+      !normalizedEntryKey
     ) {
-      return;
+      return false;
+    }
+
+    const previous = mapSummaries[normalizedSn];
+    // One entry key can produce exactly one valid saved snapshot. If an older
+    // version already froze a placeholder such as "-", allow the first real map
+    // name to replace that invalid record; once valid, it remains immutable.
+    if (previous && previous.entryKey === normalizedEntryKey) {
+      const previousMapName = normalizeMapSummaryMapName(previous.rawMapName)
+        || normalizeMapSummaryMapName(previous.mapName);
+      if (previousMapName) return false;
     }
 
     const now = new Date().toISOString();
-    mapSummaries[sn] = {
-      country,
-      mapName,
-      nodeNumber,
-      firstAt: previous && previous.firstAt ? previous.firstAt : now,
+    mapSummaries[normalizedSn] = {
+      country: normalizedCountry,
+      mapName: normalizedMapName,
+      rawMapName: normalizedRawMapName,
+      nodeNumber: normalizedNodeNumber,
+      entryKey: normalizedEntryKey,
+      firstAt: now,
       lastAt: now
     };
     gm.set(KEYS.mapSummaries, mapSummaries);
+    return true;
   }
 
   function setMapSummaryStyle(summary, property, value) {
@@ -2229,19 +3267,31 @@
   function mapSummaryAnchor() {
     const workPath = [...document.querySelectorAll('.work-path')]
       .find(element => element.getClientRects().length);
-    if (!workPath) return null;
+    if (workPath) {
+      const header = workPath.querySelector('.card-header');
+      const title = header && header.querySelector('.card-title');
+      if (header && title && header.getClientRects().length) return { header, title };
+    }
 
-    const header = workPath.querySelector('.card-header');
-    const title = header && header.querySelector('.card-title');
-    if (!header || !title || !header.getClientRects().length) return null;
+    // 推粪机的“作业路径”使用普通 .card，而不是推料机的 .work-path。
+    const title = [...document.querySelectorAll('.card-title')]
+      .find(element =>
+        element.getClientRects().length &&
+        nativeTextMatches(compactText(element), NATIVE_LABELS.workPath)
+      );
+    const header = title && (title.closest('.card-header') || title.parentElement);
+    if (!header || !header.getClientRects().length) return null;
     return { header, title };
   }
 
   function clearLegacyMapSummaryPosition(summary) {
     // Older versions positioned the summary with inline fixed coordinates.
     // Remove every positioning remnant so the current inline layout always wins.
-    ['position', 'left', 'top', 'right', 'bottom', 'transform', 'z-index']
-      .forEach(property => summary.style.removeProperty(property));
+    runEachStepResult(
+      'map summary legacy style cleanup',
+      ['position', 'left', 'top', 'right', 'bottom', 'transform', 'z-index'],
+      property => summary.style.removeProperty(property)
+    );
     delete summary.dataset.sveavPositionSn;
     delete summary.dataset.sveavPositionViewport;
     delete summary.dataset.sveavScrollHidden;
@@ -2268,24 +3318,25 @@
     return true;
   }
 
-  function renderMapSummary(summary, mapName, nodeNumber, country) {
+  function renderMapSummary(summary, displayMapName, nodeNumber, country) {
     // Plain-text revision: no copy button or click behavior. Selecting the text
     // with the mouse and using the browser's normal copy command still works.
-    const signature = `${mapName}\u0000${nodeNumber}\u0000${country}\u0000plain-v3`;
+    const signature = `${displayMapName}\u0000${nodeNumber}\u0000${country}\u0000map-path-composite-v10`;
     if (
       summary.dataset.sveavSummarySignature === signature &&
-      summary.dataset.sveavPlainSummary === 'v3'
+      summary.dataset.sveavPlainSummary === 'v10'
     ) {
       return;
     }
 
     const locationText = tr(
-      `地图名称：${mapName}｜节点：${nodeNumber} —`,
-      `Map name: ${mapName} | Node: ${nodeNumber} —`
+      `地图名称：${displayMapName}｜节点：${nodeNumber}`,
+      `Map name: ${displayMapName} | Node: ${nodeNumber}`
     );
     const countryText = tr(`所在国家：${country}`, `Country: ${country}`);
     const locationPart = document.createElement('strong');
-    locationPart.textContent = locationText;
+    locationPart.className = 'sveav-map-summary-location';
+    locationPart.append(document.createTextNode(`${locationText} —`));
     const countryPart = document.createElement('strong');
     countryPart.textContent = countryText;
 
@@ -2293,34 +3344,44 @@
     summary.removeAttribute('tabindex');
     summary.removeAttribute('title');
     summary.replaceChildren(locationPart, countryPart);
-    summary.dataset.sveavPlainSummary = 'v3';
+    summary.dataset.sveavPlainSummary = 'v10';
     summary.dataset.sveavSummarySignature = signature;
   }
 
   function updateMapSummaryDisplay() {
-    if (!FEATURE_FLAGS.mapSummary) {
-      document.querySelectorAll('.sveav-map-summary').forEach(element => element.remove());
+    if (!FEATURE_FLAGS.mapSummary || !supportsMapAndVideoMetrics()) {
+      runEachStepResult(
+        'map summary cleanup',
+        document.querySelectorAll('.sveav-map-summary'),
+        element => element.remove()
+      );
       return;
     }
     const context = resolveDetailMapContext();
     let summary = document.querySelector('.sveav-map-summary');
 
-    // The summary belongs only to the remote-control tab. It must disappear
-    // while task/path/parameter/settings tabs are active and return on switch back.
+    // The summary belongs only to the remote-control tab. Remove its DOM while
+    // other tabs are active so stale SPA nodes cannot leak into task/path/device
+    // pages; the saved entry snapshot remains in storage for the next render.
     if (!isRemoteControlTabActive()) {
-      if (summary) {
-        summary.hidden = true;
-        clearLegacyMapSummaryPosition(summary);
-      }
+      runEachStepResult(
+        'map summary cleanup',
+        document.querySelectorAll('.sveav-map-summary'),
+        element => element.remove()
+      );
       return;
     }
 
     if (!context) {
-      if (summary && !summary.hidden) summary.hidden = true;
+      runEachStepResult(
+        'map summary cleanup',
+        document.querySelectorAll('.sveav-map-summary'),
+        element => element.remove()
+      );
       return;
     }
 
-    if (summary && summary.dataset.sveavPlainSummary !== 'v3') {
+    if (summary && summary.dataset.sveavPlainSummary !== 'v10') {
       // Replace a previously clickable summary so its old event listeners are
       // discarded together with the element.
       summary.remove();
@@ -2329,54 +3390,373 @@
     if (!summary) {
       summary = document.createElement('span');
       summary.className = 'sveav-map-summary';
-      summary.dataset.sveavPlainSummary = 'v3';
+      summary.dataset.sveavPlainSummary = 'v10';
     }
-    if (summary.dataset.sveavSn !== context.sn) {
+    if (
+      summary.dataset.sveavSn !== context.sn ||
+      summary.dataset.sveavEntryKey !== context.entryKey
+    ) {
       summary.dataset.sveavSn = context.sn;
+      summary.dataset.sveavEntryKey = context.entryKey;
       delete summary.dataset.sveavMapName;
       delete summary.dataset.sveavNodeNumber;
       delete summary.dataset.sveavCountry;
       delete summary.dataset.sveavSummarySignature;
+      summary.hidden = true;
       clearLegacyMapSummaryPosition(summary);
     }
 
     const saved = mapSummaries[context.sn] || {};
-    const mapShow = readMapShowElement();
-    const liveMapName = readMapName(mapShow);
-    const liveNodeNumber = readActiveStepNumber();
-    const country = normalizeSummaryText(
-      context.country || saved.country || summary.dataset.sveavCountry || ''
+    const savedMapName = normalizeMapSummaryMapName(saved.rawMapName)
+      || normalizeMapSummaryMapName(saved.mapName);
+    const savedMatchesEntry = Boolean(
+      context.entryKey &&
+      saved.entryKey === context.entryKey &&
+      saved.country &&
+      savedMapName &&
+      saved.nodeNumber
     );
-    const mapName = normalizeSummaryText(
-      liveMapName || saved.mapName || summary.dataset.sveavMapName || ''
-    );
-    const nodeNumber = normalizeMapNodeNumber(
-      liveNodeNumber || saved.nodeNumber || summary.dataset.sveavNodeNumber || ''
-    );
+    let country = '';
+    let mapName = '';
+    let nodeNumber = '';
 
-    // 手动模式切换时平台会短暂清空地图名称和节点。依次使用实时值、该 SN
-    // 的持久缓存和当前浮层快照，避免摘要闪没或被空白值覆盖。
+    if (savedMatchesEntry) {
+      // 本次进入设备后的快照已经保存，后续节点或地图实时变化一律不读取、
+      // 不覆盖。重新进入设备会使用新的 entryKey，因而会重新采集一次。
+      country = saved.country;
+      mapName = savedMapName;
+      nodeNumber = saved.nodeNumber;
+    } else {
+      const mapShow = readMapShowElement();
+      mapName = normalizeMapSummaryMapName(readMapName(mapShow));
+      nodeNumber = readActiveStepNumber();
+      country = normalizeSummaryText(context.country);
+    }
+
     if (!country || !mapName || !nodeNumber) {
       if (!summary.hidden) summary.hidden = true;
       return;
     }
-    summary.dataset.sveavMapName = mapName;
+    const lookupName = mapOptionLookupName(mapName);
+    const pathRecord = supportsMapAndVideoMetrics()
+      ? lookupDevicePathRecord(context.sn, mapName, '', lookupName)
+      : null;
+    const displayMapName = formatMapSummaryDisplayName(mapName, pathRecord);
+    summary.dataset.sveavMapName = displayMapName;
     summary.dataset.sveavNodeNumber = nodeNumber;
     summary.dataset.sveavCountry = country;
 
-    renderMapSummary(summary, mapName, nodeNumber, country);
+    if (!savedMatchesEntry) {
+      persistMapSummary(
+        context.sn,
+        country,
+        displayMapName,
+        nodeNumber,
+        context.entryKey,
+        mapName
+      );
+    }
+
+    renderMapSummary(summary, displayMapName, nodeNumber, country);
     summary.hidden = false;
     if (!attachMapSummary(summary)) {
       summary.hidden = true;
       return;
     }
 
-    // 只有实时字段齐全时才刷新持久化记录，避免页面切换期间的空白值覆盖旧数据。
-    if (liveMapName && liveNodeNumber) {
-      persistMapSummary(context.sn, country, liveMapName, liveNodeNumber);
+  }
+
+  function visibleMapSelectOptions() {
+    // Scan the option nodes themselves. Arco keeps hidden select popups mounted
+    // with zero-sized option nodes, while the currently opened popup can be
+    // rendered in a portal whose wrapper is not reliably measurable. Filtering
+    // each option directly avoids missing a real dropdown during dynamic mounts.
+    const options = [];
+    runEachStepResult(
+      'map select option visibility',
+      document.querySelectorAll('.arco-select-option, [role="option"]'),
+      option => {
+        if (isActuallyVisible(option)) options.push(option);
+      }
+    );
+    return options;
+  }
+  function readMapOptionPathDescriptor(option, fallbackName) {
+    const result = {
+      id: '',
+      customName: '',
+      mapName: ''
+    };
+    const seen = new WeakSet();
+    const inspect = (value, depth = 0) => {
+      if (!value || typeof value !== 'object' || depth > 5 || seen.has(value)) return;
+      seen.add(value);
+      try {
+        if (Array.isArray(value)) {
+          value.forEach(item => inspect(item, depth + 1));
+          return;
+        }
+
+        const pathName = normalizeSummaryText(value.mapName ?? value.pathName);
+        if (pathName) {
+          if (!result.id) {
+            result.id = normalizeSummaryText(value.id ?? value.pathId ?? value.devicePathId);
+          }
+          if (!result.customName) result.customName = normalizeSummaryText(value.customName);
+          result.mapName = pathName;
+        }
+
+        ['option', 'data', 'record', 'raw', 'props', 'value', 'vnode', 'ctx'].forEach(key => {
+          inspect(value[key], depth + 1);
+        });
+      } catch {
+        // Vue internals are optional; the visible name remains a safe fallback.
+      }
+    };
+
+    try {
+      const component = option && option.__vueParentComponent;
+      inspect(component && component.props && component.props.option);
+      inspect(component && component.props);
+      inspect(component && component.vnode && component.vnode.props);
+      inspect(component && component.ctx && component.ctx.option);
+    } catch {}
+    if (!result.customName) result.customName = normalizeSummaryText(fallbackName);
+    return result;
+  }
+
+  function ensureMapOptionBaseDisplay(content, displayText) {
+    let base = content.querySelector('.sveav-map-option-base');
+    if (!base) {
+      base = document.createElement('span');
+      base.className = 'sveav-map-option-base';
+      const existingSuffix = content.querySelector('.sveav-map-path-suffix');
+      content.replaceChildren(base);
+      if (existingSuffix) content.append(existingSuffix);
+    }
+    const displayName = normalizeSummaryText(displayText);
+    if (base.textContent !== displayName) base.textContent = displayName;
+    return base;
+  }
+
+  function restoreMapSelectOptionDecorations() {
+    for (const element of document.querySelectorAll('.sveav-map-path-suffix')) {
+      runApplyStep('map select suffix restore item', () => element.remove());
+    }
+    for (const base of document.querySelectorAll('.sveav-map-option-base')) {
+      runApplyStep('map select option restore item', () => {
+        const option = base.closest('.arco-select-option, [role="option"], li');
+        const originalName = normalizeSummaryText(
+          option && option.dataset.sveavOriginalMapOptionName
+        );
+        const fallbackName = normalizeSummaryText(base.textContent);
+        if (originalName || fallbackName) {
+          base.replaceWith(document.createTextNode(originalName || fallbackName));
+        }
+      });
     }
   }
 
+  function decorateMapSelectOptions() {
+    // Dropdown labels have their own feature switch and restoration path so a
+    // map-summary change or tab switch cannot leave rewritten option text behind.
+    if (
+      !FEATURE_FLAGS.mapSelectLabels ||
+      !supportsMapAndVideoMetrics() ||
+      !isRemoteControlTabActive()
+    ) {
+      restoreMapSelectOptionDecorations();
+      return;
+    }
+
+    for (const element of document.querySelectorAll('.sveav-map-path-suffix')) {
+      runApplyStep('map select suffix cleanup item', () => element.remove());
+    }
+    const context = resolveDetailMapContext();
+    if (!context || !isLikelySn(context.sn)) {
+      restoreMapSelectOptionDecorations();
+      return;
+    }
+
+    for (const option of visibleMapSelectOptions()) {
+      runApplyStep('map select option decorate item', () => {
+        // Keep Arco's option value untouched. Only the visible label is rewritten
+        // to the stable `pathCode(customName)` form used elsewhere on the page.
+        const content = option.querySelector('.arco-select-option-content') || option;
+        let originalName = normalizeSummaryText(option.dataset.sveavOriginalMapOptionName);
+        if (!originalName) {
+          const clone = content.cloneNode(true);
+          runEachStepResult(
+            'map select clone cleanup',
+            clone.querySelectorAll('.sveav-map-option-base, .sveav-map-path-suffix'),
+            decoration => decoration.remove()
+          );
+          originalName = normalizeSummaryText(clone.textContent);
+          if (!originalName) return;
+          option.dataset.sveavOriginalMapOptionName = originalName;
+        }
+        delete option.dataset.sveavPathBase;
+
+        const descriptor = readMapOptionPathDescriptor(option, originalName);
+        const lookupName = descriptor.customName || originalName;
+        const pathRecord = lookupDevicePathRecord(
+          context.sn,
+          lookupName,
+          descriptor.id,
+          descriptor.mapName || mapOptionLookupName(originalName)
+        );
+        const presentationRecord = pathRecord || (
+          descriptor.mapName ? { mapName: descriptor.mapName, customName: descriptor.customName } : null
+        );
+        const displayName = formatMapPathDisplayName(originalName, presentationRecord);
+        ensureMapOptionBaseDisplay(content, displayName);
+        const existingSuffix = content.querySelector('.sveav-map-path-suffix');
+        if (existingSuffix) existingSuffix.remove();
+      });
+    }
+  }
+
+
+  const TASK_PATH_HEADER_ALIASES = Object.freeze([
+    '路径名称',
+    'path name',
+    'route name'
+  ]);
+  const TASK_MANAGEMENT_TAB_ALIASES = Object.freeze([
+    '任务管理',
+    'task management',
+    'task manage'
+  ]);
+
+  function isTaskManagementTabActive() {
+    return [...document.querySelectorAll('.tab-item.active')]
+      .filter(isActuallyVisible)
+      .some(element => nativeTextMatches(compactText(element), TASK_MANAGEMENT_TAB_ALIASES));
+  }
+
+  function readTaskPathColumnId(table) {
+    const header = table.querySelector('table.vxe-table--header');
+    if (!header) return '';
+    for (const heading of header.querySelectorAll('th[colid]')) {
+      const label = heading.querySelector('.vxe-cell--label') || heading;
+      if (nativeTextMatches(compactText(label), TASK_PATH_HEADER_ALIASES)) {
+        return heading.getAttribute('colid') || '';
+      }
+    }
+    return '';
+  }
+
+  function readTaskPathCellBaseName(cell) {
+    const label = cell.querySelector('.vxe-cell--label');
+    if (label) return normalizeSummaryText(label.textContent);
+
+    const content = cell.querySelector('.vxe-cell') || cell;
+    const clone = content.cloneNode(true);
+    runEachStepResult(
+      'task path clone cleanup',
+      clone.querySelectorAll('.sveav-task-path-suffix'),
+      element => element.remove()
+    );
+    return normalizeSummaryText(clone.textContent);
+  }
+
+  function lookupTaskPathName(sn, baseName) {
+    let pathName = lookupDevicePathName(sn, baseName);
+    if (pathName) return pathName;
+
+    const fallbackName = mapOptionLookupName(baseName);
+    if (fallbackName && fallbackName !== baseName) {
+      pathName = lookupDevicePathName(sn, fallbackName);
+    }
+    return pathName;
+  }
+
+  function formatTaskPathDisplayName(baseName, pathName) {
+    const text = normalizeSummaryText(baseName);
+    const path = normalizeSummaryText(pathName);
+    if (!text || !path) return text;
+
+    // 平台任务表可能已经返回“路径代码(自定义名称)”。此时保留原文本，
+    // 不再把整段名称当作自定义名称二次包装成 std3(std3(...))。
+    const formatted = text.match(/^([^()（）]+)[\(（](.+)[\)）]$/);
+    if (formatted && devicePathMappingKey(formatted[1]) === devicePathMappingKey(path)) {
+      return text;
+    }
+
+    return formatMapPathDisplayName(text, { mapName: path, customName: text });
+  }
+
+  function findPrimaryTaskPathTable() {
+    // 任务管理页同时存在主任务表和每日任务清单。主任务表列数更多，且两组都含“路径名称”列，
+    // 因此只选择列数最多的可见路径表，避免把后缀加到下方每日任务清单。
+    const candidates = [];
+    for (const table of document.querySelectorAll('.vxe-table')) {
+      if (!isActuallyVisible(table)) continue;
+      const columnId = readTaskPathColumnId(table);
+      if (!columnId) continue;
+      const headerCount = table.querySelectorAll('table.vxe-table--header th[colid]').length;
+      candidates.push({ table, columnId, headerCount });
+    }
+    candidates.sort((left, right) => right.headerCount - left.headerCount);
+    return candidates[0] || null;
+  }
+
+  function restoreTaskPathNames() {
+    for (const element of document.querySelectorAll('.sveav-task-path-suffix')) {
+      runApplyStep('task path suffix restore item', () => element.remove());
+    }
+    for (const cell of document.querySelectorAll('[data-sveav-task-path-base-name]')) {
+      runApplyStep('task path restore item', () => {
+        const label = cell.querySelector('.vxe-cell--label');
+        const baseName = normalizeSummaryText(cell.dataset.sveavTaskPathBaseName);
+        if (label && baseName && normalizeSummaryText(label.textContent) !== baseName) {
+          label.textContent = baseName;
+        }
+      });
+    }
+  }
+
+  function decorateTaskPathNames() {
+    // Task-path decoration is independent from map summary and remote-control
+    // native fields. Restore platform text immediately when its tab is left.
+    if (!FEATURE_FLAGS.taskPathNames || !isTaskManagementTabActive()) {
+      restoreTaskPathNames();
+      return;
+    }
+
+    // 清理早期版本留下的后缀，避免和新的组合名称重复。
+    for (const element of document.querySelectorAll('.sveav-task-path-suffix')) {
+      runApplyStep('task path suffix cleanup item', () => element.remove());
+    }
+
+    const target = findPrimaryTaskPathTable();
+    const sn = readDetailSnFromLocation();
+    if (!target || !isLikelySn(sn)) return;
+
+    const { table, columnId } = target;
+    const cells = [...table.querySelectorAll('table.vxe-table--body tr td[colid]')]
+      .filter(cell => cell.getAttribute('colid') === columnId);
+    for (const cell of cells) {
+      runApplyStep('task path decorate item', () => {
+        const label = cell.querySelector('.vxe-cell--label');
+        if (!label) return;
+
+        const currentName = normalizeSummaryText(label.textContent);
+        const previousDisplayName = normalizeSummaryText(cell.dataset.sveavTaskPathDisplayName);
+        const baseName = currentName && currentName !== previousDisplayName
+          ? currentName
+          : (normalizeSummaryText(cell.dataset.sveavTaskPathBaseName) || currentName);
+        if (!baseName) return;
+
+        const pathName = lookupTaskPathName(sn, baseName);
+        const displayName = formatTaskPathDisplayName(baseName, pathName);
+
+        cell.dataset.sveavTaskPathBaseName = baseName;
+        cell.dataset.sveavTaskPathDisplayName = displayName;
+        if (label.textContent !== displayName) label.textContent = displayName;
+      });
+    }
+  }
 
   function currentNetworkLatencySn() {
     const urlSn = readDetailSnFromLocation();
@@ -2394,10 +3774,14 @@
     // 真实页面文案是“当前车机端网络延迟: 177”。优先读取可见的延迟卡片，
     // 再从页面文本兜底；限定“车机端”前缀，避免命中脚本自己的“网络延迟：--”。
     const candidates = [];
-    document.querySelectorAll('.delay-wrap, .delay-text').forEach(element => {
-      if (!element.getClientRects().length) return;
-      candidates.push(String(element.innerText || element.textContent || ''));
-    });
+    runEachStepResult(
+      'network latency candidate read',
+      document.querySelectorAll('.delay-wrap, .delay-text'),
+      element => {
+        if (!element.getClientRects().length) return;
+        candidates.push(String(element.innerText || element.textContent || ''));
+      }
+    );
     candidates.push(String(document.body.innerText || ''));
 
     const pattern = /(?:当前车机端网络延迟|车机端网络延迟)\s*[:：]\s*(\d+(?:\.\d+)?)/;
@@ -2431,7 +3815,7 @@
 
   function ensureNetworkLatencyFromApi(sn) {
     const normalizedSn = normalizeSn(sn);
-    if (!isLikelySn(normalizedSn)) return null;
+    if (!supportsMapAndVideoMetrics() || !isLikelySn(normalizedSn)) return null;
 
     const previous = networkLatencyStates.get(normalizedSn);
     if (previous && previous.promise) return previous.promise;
@@ -2460,7 +3844,7 @@
         const token = readSessionToken();
         if (!token) throw new Error(tr('未找到登录凭证', 'Login credentials not found; please sign in again'));
         const language = readSessionLanguage();
-        const response = await fetch(`${APP_ORIGIN}${DEVICE_INFO_API_PATH}`, {
+        const response = await fetch(`${APP_ORIGIN}${isFecalPusherModule() ? FECAL_PUSHER_DEVICE_INFO_API_PATH : DEVICE_INFO_API_PATH}`, {
           method: 'POST',
           credentials: 'include',
           headers: {
@@ -2477,6 +3861,7 @@
         const payload = await response.json();
         const latency = extractNetworkLatencyFromPayload(payload);
         if (!latency) throw new Error(tr('详情接口未返回网络延迟', 'The detail API did not return network latency'));
+        if (!supportsMapAndVideoMetrics() || !isRemoteControlLiveViewActive()) return;
         state.value = latency;
         rememberNetworkLatency(normalizedSn, latency);
       } catch (error) {
@@ -2533,7 +3918,9 @@
   }
 
   function resolveNetworkLatencyDisplay() {
-    if (!FEATURE_FLAGS.networkLatency) return { sn: '', value: '', error: '' };
+    if (!FEATURE_FLAGS.networkLatency || !supportsMapAndVideoMetrics()) {
+      return { sn: '', value: '', error: '' };
+    }
 
     const liveLatency = readCurrentNetworkLatency();
     const currentSn = currentNetworkLatencySn();
@@ -2563,14 +3950,8 @@
   }
 
   function findVideoMetricsEmergencyButton() {
-    const candidates = [
-      ...document.querySelectorAll('.part-camera .btn-wrap button'),
-      ...document.querySelectorAll('.part-camera .footer button'),
-      ...document.querySelectorAll('.btn-wrap button'),
-    ];
-    return candidates.find(button =>
-      isActuallyVisible(button) && nativeTextMatches(compactText(button), NATIVE_LABELS.emergencyStop)
-    ) || null;
+    if (!isRemoteControlLiveViewActive()) return null;
+    return findVisibleCameraEmergencyButton();
   }
 
   function findLiveVideoImage() {
@@ -2646,22 +4027,48 @@
     videoAutoRecoveryState.missingSince = 0;
     videoAutoRecoveryState.attempts = 0;
     videoAutoRecoveryState.lastAttemptAt = 0;
+    videoAutoRecoveryState.retryAfterAt = 0;
+    videoAutoRecoveryState.lastFrameAt = 0;
+    videoAutoRecoveryState.lastFrameSrc = '';
     videoAutoRecoveryState.recovering = false;
+    videoAutoRecoveryState.exhausted = false;
+    videoAutoRecoveryState.lastFailure = '';
   }
 
   function pauseVideoAutoRecoveryWindow() {
     closeVideoRecoverySocket();
     videoAutoRecoveryState.missingSince = 0;
     videoAutoRecoveryState.attempts = 0;
+    videoAutoRecoveryState.lastAttemptAt = 0;
+    videoAutoRecoveryState.retryAfterAt = 0;
+    videoAutoRecoveryState.lastFrameAt = 0;
+    videoAutoRecoveryState.lastFrameSrc = '';
+    videoAutoRecoveryState.exhausted = false;
+    videoAutoRecoveryState.lastFailure = '';
   }
 
   function noteVideoFrameAvailable() {
     videoAutoRecoveryState.missingSince = 0;
     videoAutoRecoveryState.attempts = 0;
+    videoAutoRecoveryState.lastAttemptAt = 0;
+    videoAutoRecoveryState.retryAfterAt = 0;
+    videoAutoRecoveryState.exhausted = false;
+    videoAutoRecoveryState.lastFailure = '';
     if (videoAutoRecoveryState.connectTimer) {
       window.clearTimeout(videoAutoRecoveryState.connectTimer);
       videoAutoRecoveryState.connectTimer = null;
     }
+  }
+
+  function markVideoRecoveryAttemptFailed(message = '') {
+    videoAutoRecoveryState.recovering = false;
+    videoAutoRecoveryState.lastFailure = message || tr('视频重连失败', 'Video reconnect failed');
+    videoAutoRecoveryState.exhausted =
+      videoAutoRecoveryState.attempts >= VIDEO_AUTO_RECOVERY_MAX_ATTEMPTS;
+    videoAutoRecoveryState.retryAfterAt = videoAutoRecoveryState.exhausted
+      ? 0
+      : Date.now() + VIDEO_AUTO_RECOVERY_RETRY_GAP_MS;
+    updateVideoMetricsPanelSafely();
   }
 
   function ensureVideoRecoveryImage() {
@@ -2714,77 +4121,162 @@
     image.setAttribute('src', nextUrl);
     image.removeAttribute('srcset');
     image.dataset.sveavDirectRefresh = 'true';
-    recordVideoMetricsFrame(image);
+    recordVideoAutoRecoveryFrameSafely(image);
+    recordVideoMetricsFrameSafely(image);
     if (previousUrl) {
       window.setTimeout(() => {
         if (previousUrl === videoAutoRecoveryState.objectUrl) return;
         try { URL.revokeObjectURL(previousUrl); } catch {}
       }, 1200);
     }
+    return true;
+  }
+
+  function noteVideoRecoverySucceeded() {
+    noteVideoFrameAvailable();
+    videoAutoRecoveryState.recovering = false;
+    updateVideoMetricsPanelSafely();
+  }
+
+  function beginVideoRecoveryAttempt(sn) {
+    videoAutoRecoveryState.sn = sn;
+    videoAutoRecoveryState.attempts += 1;
+    videoAutoRecoveryState.lastAttemptAt = Date.now();
+    videoAutoRecoveryState.retryAfterAt = 0;
+    videoAutoRecoveryState.lastFailure = '';
   }
 
   function connectVideoRecoverySocket(sn) {
+    const context = runApplyStepResult('video auto recovery context check', () =>
+      supportsMapAndVideoMetrics() && isRemoteControlLiveViewActive()
+    );
+    if (!context.ok) return false;
+    if (!context.value) {
+      runApplyStep('video auto recovery pause', pauseVideoAutoRecoveryWindow);
+      return false;
+    }
     if (videoAutoRecoveryState.recovering) return false;
-    const captured = getCapturedVideoSocket(sn);
-    if (!captured || !captured.url) return false;
-
-    let socket;
-    try {
-      const pageWindow = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-      const bridge = pageWindow && pageWindow[EARLY_VIDEO_SOCKET_CAPTURE_KEY];
-      socket = bridge && typeof bridge.open === 'function'
-        ? bridge.open(captured.url)
-        : new WebSocket(captured.url);
-    } catch (error) {
-      console.warn('[SVEAV Video Recovery] Could not reconnect camera WebSocket', error);
+    if (videoAutoRecoveryState.attempts >= VIDEO_AUTO_RECOVERY_MAX_ATTEMPTS) {
+      videoAutoRecoveryState.exhausted = true;
       return false;
     }
 
-    const now = Date.now();
-    videoAutoRecoveryState.sn = sn;
-    videoAutoRecoveryState.attempts += 1;
-    videoAutoRecoveryState.lastAttemptAt = now;
+    const captured = runApplyStep('video socket capture lookup', () => getCapturedVideoSocket(sn));
+    // Count synchronously failed attempts too. Otherwise an unavailable socket
+    // URL could be retried forever once per metrics refresh.
+    beginVideoRecoveryAttempt(sn);
+    if (!captured || !captured.url) {
+      runApplyStep('video recovery missing socket result', () => {
+        markVideoRecoveryAttemptFailed(tr('未捕获到视频连接地址', 'The video socket URL is unavailable'));
+      });
+      return false;
+    }
+
+    const socketResult = runApplyStepResult('video recovery socket creation', () => {
+      const pageWindow = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+      const bridge = pageWindow && pageWindow[EARLY_VIDEO_SOCKET_CAPTURE_KEY];
+      return bridge && typeof bridge.open === 'function'
+        ? bridge.open(captured.url)
+        : new WebSocket(captured.url);
+    });
+    if (!socketResult.ok || !socketResult.value) {
+      runApplyStep('video recovery connection failure result', () => {
+        markVideoRecoveryAttemptFailed(tr('视频重连连接失败', 'The video reconnect failed'));
+      });
+      return false;
+    }
+
+    const socket = socketResult.value;
     videoAutoRecoveryState.recovering = true;
     videoAutoRecoveryState.socket = socket;
-    socket.binaryType = 'blob';
 
-    socket.onopen = () => {
-      if (videoAutoRecoveryState.socket !== socket) return;
-      // The native camera component sends exactly this handshake after opening.
-      // Replay it on the new socket; no UI control or page navigation is touched.
-      try { socket.send('webSn:' + (captured.clientSn || sn)); } catch {}
-    };
-    socket.onmessage = event => {
-      if (videoAutoRecoveryState.socket !== socket) return;
-      void renderVideoRecoveryMessage(event.data);
-    };
-    socket.onerror = () => {
-      if (videoAutoRecoveryState.socket === socket) {
-        videoAutoRecoveryState.recovering = false;
+    const finishFailedAttempt = (message, closeSocket) => {
+      let ownsSocket = false;
+      runApplyStep('video recovery socket state finalization', () => {
+        if (videoAutoRecoveryState.socket !== socket) return;
+        ownsSocket = true;
+        videoAutoRecoveryState.socket = null;
+        if (videoAutoRecoveryState.connectTimer) {
+          window.clearTimeout(videoAutoRecoveryState.connectTimer);
+          videoAutoRecoveryState.connectTimer = null;
+        }
+      });
+      if (!ownsSocket) return;
+
+      if (closeSocket) {
+        runApplyStep('video recovery socket close', () => {
+          try {
+            socket.onopen = null;
+            socket.onmessage = null;
+            socket.onerror = null;
+            socket.onclose = null;
+            socket.close();
+          } catch {}
+        });
       }
-    };
-    socket.onclose = () => {
-      if (videoAutoRecoveryState.socket !== socket) return;
-      videoAutoRecoveryState.socket = null;
-      videoAutoRecoveryState.recovering = false;
-      updateVideoMetricsDisplay();
+      runApplyStep('video recovery attempt failure state', () => {
+        markVideoRecoveryAttemptFailed(message);
+      });
     };
 
-    videoAutoRecoveryState.connectTimer = window.setTimeout(() => {
-      videoAutoRecoveryState.connectTimer = null;
-      if (videoAutoRecoveryState.socket !== socket) return;
-      if (videoMetricsLastFrameAt && Date.now() - videoMetricsLastFrameAt <= VIDEO_AUTO_RECOVERY_GRACE_MS) return;
-      closeVideoRecoverySocket();
-    }, VIDEO_AUTO_RECOVERY_CONNECT_TIMEOUT_MS);
+    const setupResult = runApplyStepResult('video recovery socket setup', () => {
+      socket.binaryType = 'blob';
+      socket.onopen = () => {
+        runApplyStep('video recovery socket open', () => {
+          if (videoAutoRecoveryState.socket !== socket) return;
+          // The native camera component sends exactly this handshake after opening.
+          // Replay it on the new socket; no UI control or page navigation is touched.
+          try { socket.send('webSn:' + (captured.clientSn || sn)); } catch {}
+        });
+      };
+      socket.onmessage = event => {
+        if (videoAutoRecoveryState.socket !== socket) return;
+        void runAsyncStep('video recovery frame render', async () => {
+          const recovered = await renderVideoRecoveryMessage(event.data);
+          if (!recovered || videoAutoRecoveryState.socket !== socket) return;
+          runApplyStep('video recovery success state', noteVideoRecoverySucceeded);
+        });
+      };
+      socket.onerror = () => {
+        runApplyStep('video recovery socket error', () => {
+          finishFailedAttempt(tr('视频连接失败', 'Video connection failed'), true);
+        });
+      };
+      socket.onclose = () => {
+        runApplyStep('video recovery socket close event', () => {
+          finishFailedAttempt(tr('视频连接已关闭', 'Video connection closed'), false);
+        });
+      };
+
+      videoAutoRecoveryState.connectTimer = window.setTimeout(() => {
+        runApplyStep('video recovery connect timeout', () => {
+          videoAutoRecoveryState.connectTimer = null;
+          if (videoAutoRecoveryState.socket !== socket) return;
+          if (videoAutoRecoveryState.lastFrameAt && Date.now() - videoAutoRecoveryState.lastFrameAt <= VIDEO_AUTO_RECOVERY_GRACE_MS) {
+            noteVideoRecoverySucceeded();
+            return;
+          }
+          finishFailedAttempt(tr('视频重连超时', 'Video reconnect timed out'), true);
+        });
+      }, VIDEO_AUTO_RECOVERY_CONNECT_TIMEOUT_MS);
+    });
+
+    if (!setupResult.ok) {
+      finishFailedAttempt(
+        tr('视频重连初始化失败', 'Video reconnect setup failed'),
+        true
+      );
+      return false;
+    }
     return true;
   }
 
   function maybeAutoRecoverVideo() {
     if (
-      !FEATURE_FLAGS.videoMetrics ||
+      !supportsMapAndVideoMetrics() ||
       !FEATURE_FLAGS.videoAutoRecovery ||
       document.visibilityState !== 'visible' ||
-      !isRemoteControlTabActive()
+      !isRemoteControlLiveViewActive()
     ) {
       pauseVideoAutoRecoveryWindow();
       return;
@@ -2797,10 +4289,13 @@
     }
     if (videoAutoRecoveryState.sn !== sn) resetVideoAutoRecoveryState(sn);
 
+    const image = findLiveVideoImage();
+    if (image) recordVideoAutoRecoveryFrame(image);
+
     const now = Date.now();
     const hasFreshFrame = Boolean(
-      videoMetricsLastFrameAt &&
-      now - videoMetricsLastFrameAt <= VIDEO_AUTO_RECOVERY_GRACE_MS
+      videoAutoRecoveryState.lastFrameAt &&
+      now - videoAutoRecoveryState.lastFrameAt <= VIDEO_AUTO_RECOVERY_GRACE_MS
     );
     if (hasFreshFrame) {
       noteVideoFrameAvailable();
@@ -2815,32 +4310,124 @@
       return;
     }
     if (now - videoAutoRecoveryState.missingSince < VIDEO_AUTO_RECOVERY_GRACE_MS) return;
-    if (videoAutoRecoveryState.recovering) return;
-    if (videoAutoRecoveryState.attempts >= VIDEO_AUTO_RECOVERY_MAX_ATTEMPTS) return;
-    if (
-      videoAutoRecoveryState.lastAttemptAt &&
-      now - videoAutoRecoveryState.lastAttemptAt < VIDEO_AUTO_RECOVERY_RETRY_GAP_MS
-    ) {
+    if (videoAutoRecoveryState.recovering || videoAutoRecoveryState.exhausted) return;
+    if (videoAutoRecoveryState.attempts >= VIDEO_AUTO_RECOVERY_MAX_ATTEMPTS) {
+      videoAutoRecoveryState.exhausted = true;
+      updateVideoMetricsPanelSafely();
+      return;
+    }
+    if (videoAutoRecoveryState.retryAfterAt && now < videoAutoRecoveryState.retryAfterAt) {
       return;
     }
 
-    connectVideoRecoverySocket(sn);
+    runApplyStep('video auto recovery connect', () => connectVideoRecoverySocket(sn));
   }
 
   function stopVideoMetricsSampling() {
-    if (videoMetricsObserver) videoMetricsObserver.disconnect();
+    const observer = videoMetricsObserver;
     videoMetricsObserver = null;
     videoMetricsImage = null;
     videoMetricsFrameTimes = [];
     videoMetricsLastFrameAt = 0;
     videoMetricsLastFrameSrc = '';
     videoMetricsLastGapMs = 0;
+    if (observer) {
+      runApplyStep('video metrics observer disconnect', () => observer.disconnect());
+    }
   }
 
   function removeVideoMetricsDisplay() {
-    document.querySelectorAll('#sveav-video-metrics, .sveav-video-metrics')
-      .forEach(panel => panel.remove());
-    stopVideoMetricsSampling();
+    runApplyStep('video metrics sampling stop', stopVideoMetricsSampling);
+    runApplyStep('video metrics DOM removal', () => {
+      for (const panel of document.querySelectorAll('#sveav-video-metrics, .sveav-video-metrics')) {
+        runApplyStepResult('video metrics panel removal', () => {
+          if (panel.isConnected) panel.remove();
+        });
+      }
+    });
+  }
+
+  function clearVideoMetricsOutsideLiveView() {
+    runApplyStep('video metrics refresh stop', stopVideoMetricsRefresh);
+    runApplyStep('video auto recovery refresh stop', stopVideoAutoRecoveryRefresh);
+    runApplyStep('video auto recovery pause', pauseVideoAutoRecoveryWindow);
+    runApplyStep('video metrics display removal', removeVideoMetricsDisplay);
+  }
+
+  function stopVideoMetricsRefresh() {
+    if (videoMetricsRefreshTimer) {
+      window.clearInterval(videoMetricsRefreshTimer);
+      videoMetricsRefreshTimer = null;
+    }
+  }
+
+  function stopVideoAutoRecoveryRefresh() {
+    if (videoAutoRecoveryRefreshTimer) {
+      window.clearInterval(videoAutoRecoveryRefreshTimer);
+      videoAutoRecoveryRefreshTimer = null;
+    }
+  }
+
+  function tickVideoAutoRecovery() {
+    const context = runApplyStepResult('video auto recovery live view context check', () =>
+      supportsMapAndVideoMetrics() &&
+      FEATURE_FLAGS.videoAutoRecovery &&
+      document.visibilityState === 'visible' &&
+      isRemoteControlLiveViewActive()
+    );
+    if (!context.ok) return;
+    if (!context.value) {
+      stopVideoAutoRecoveryRefresh();
+      pauseVideoAutoRecoveryWindow();
+      return;
+    }
+
+    const imageResult = runApplyStepResult('video auto recovery frame lookup', findLiveVideoImage);
+    if (imageResult.ok && imageResult.value) {
+      runApplyStep('video auto recovery frame record', () => {
+        recordVideoAutoRecoveryFrame(imageResult.value);
+      });
+    }
+    runApplyStep('video auto recovery decision', maybeAutoRecoverVideo);
+  }
+
+  function syncVideoAutoRecoveryRuntime() {
+    if (
+      !FEATURE_FLAGS.videoAutoRecovery ||
+      !supportsMapAndVideoMetrics() ||
+      document.visibilityState !== 'visible' ||
+      !isRemoteControlLiveViewActive()
+    ) {
+      stopVideoAutoRecoveryRefresh();
+      pauseVideoAutoRecoveryWindow();
+      return;
+    }
+
+    if (!videoAutoRecoveryRefreshTimer) {
+      runApplyStep('video auto recovery refresh timer setup', () => {
+        videoAutoRecoveryRefreshTimer = window.setInterval(() => {
+          runApplyStep('video auto recovery refresh', tickVideoAutoRecovery);
+        }, VIDEO_METRICS_REFRESH_MS);
+      });
+    }
+    runApplyStep('video auto recovery initial tick', tickVideoAutoRecovery);
+  }
+
+  function syncVideoMetricsRuntime() {
+    if (!FEATURE_FLAGS.videoMetrics || !supportsMapAndVideoMetrics() || !isRemoteControlLiveViewActive()) {
+      stopVideoMetricsRefresh();
+      removeVideoMetricsDisplay();
+      return;
+    }
+
+    if (!videoMetricsRefreshTimer) {
+      runApplyStep('video metrics refresh timer setup', () => {
+        videoMetricsRefreshTimer = window.setInterval(() => {
+          runApplyStep('video metrics refresh', updateVideoMetricsDisplay);
+        }, VIDEO_METRICS_REFRESH_MS);
+      });
+    }
+    runApplyStep('video metrics initial display', updateVideoMetricsDisplay);
   }
 
   function findCurrentCoordinateElement(footer) {
@@ -2855,12 +4442,43 @@
     if (panel.style[property] !== value) panel.style[property] = value;
   }
 
-  function findVideoMetricsHost(button) {
-    // `.left.flex16` is the existing positioned container that scrolls together
-    // with the camera controls. Putting the panel inside it makes both elements
-    // move in the same native scroll frame, so no scroll chasing is needed.
-    return button.closest('.part-camera .left.flex16')
-      || button.closest('.left.flex16')
+  function findVideoMetricsSpeedControls(button) {
+    const leftColumn = button.closest('.left.flex16');
+    if (!leftColumn) return null;
+    return [...leftColumn.children].find(element =>
+      element.matches('.speed-wrap') && isActuallyVisible(element)
+    ) || null;
+  }
+
+  function findVideoMetricsPositionAnchor(button) {
+    // Prefer the whole "行走速度控制" block. If its native markup changes,
+    // retain the old high-speed-button fallback so the panel can still be placed.
+    const speedControls = findVideoMetricsSpeedControls(button);
+    if (speedControls) return speedControls;
+
+    const camera = button.closest('.camera') || button.closest('.part-camera');
+    if (!camera) return button;
+    const preferredButtons = [...camera.querySelectorAll('.speed-wrap .btn-group button')];
+    const fallbackButtons = [...camera.querySelectorAll('.btn-group button, button')];
+    const highSpeedButton = [...preferredButtons, ...fallbackButtons]
+      .find(candidate =>
+        isActuallyVisible(candidate) &&
+        nativeTextStartsWith(compactText(candidate), NATIVE_LABELS.highSpeed)
+      );
+    return highSpeedButton || button;
+  }
+
+  function findVideoMetricsHost(button, anchor = findVideoMetricsPositionAnchor(button)) {
+    // Keep the indicator as a sibling of the native speed block. This avoids
+    // inserting extra children into Vue's button list while still letting the
+    // panel use the blank title row directly after "行走速度控制".
+    const speedControls = findVideoMetricsSpeedControls(button);
+    if (speedControls && speedControls.parentElement) return speedControls.parentElement;
+
+    const source = anchor || button;
+    return source.closest('.part-camera .left.flex16')
+      || source.closest('.left.flex16')
+      || source.closest('.part-camera')
       || button.closest('.part-camera')
       || button.closest('.footer')
       || document.body;
@@ -2868,25 +4486,60 @@
 
   function positionVideoMetricsPanel(panel, button) {
     const footer = button.closest('.part-camera .footer') || button.closest('.footer');
-    const host = findVideoMetricsHost(button);
-    if (!footer || !host || !button.getClientRects().length || !panel.getClientRects().length) return;
+    const anchor = findVideoMetricsPositionAnchor(button);
+    const speedControls = findVideoMetricsSpeedControls(button);
+    const host = findVideoMetricsHost(button, anchor);
+    if (!footer || !host || !anchor.getClientRects().length || !panel.getClientRects().length) return;
 
     if (window.getComputedStyle(host).position === 'static') {
       host.style.position = 'relative';
     }
 
-    const buttonRect = button.getBoundingClientRect();
     const hostRect = host.getBoundingClientRect();
-    const coordinate = findCurrentCoordinateElement(footer);
+    if (speedControls && host.contains(speedControls)) {
+      const speedRect = speedControls.getBoundingClientRect();
+      const title = speedControls.querySelector('.speed-title');
+      const titleRect = title ? title.getBoundingClientRect() : null;
+      let titleTextRight = titleRect ? titleRect.left : speedRect.left;
+
+      if (title) {
+        const range = document.createRange();
+        range.selectNodeContents(title);
+        const textRect = range.getBoundingClientRect();
+        if (textRect.width > 0) titleTextRight = textRect.right;
+      }
+
+      const panelHeight = panel.offsetHeight || 26;
+      const titleHeight = titleRect?.height || 18;
+      const left = Math.round(Math.max(8, titleTextRight - hostRect.left + 16));
+      const top = Math.round(Math.max(0,
+        speedRect.top - hostRect.top + (titleHeight - panelHeight) / 2
+      ));
+      const availableWidth = Math.max(220, hostRect.right - hostRect.left - left - 16);
+
+      // The title row is intentionally blank between the native label and the
+      // right-hand real-time-log column, so keep the metrics there rather than
+      // next to the speed buttons or underneath the log row.
+      setVideoMetricsStyle(panel, 'maxWidth', `${Math.min(680, Math.floor(availableWidth))}px`);
+      setVideoMetricsStyle(panel, 'left', `${left}px`);
+      setVideoMetricsStyle(panel, 'top', `${top}px`);
+      if (panel.hasAttribute('data-sveav-position-locked')) {
+        panel.removeAttribute('data-sveav-position-locked');
+      }
+      return;
+    }
+
+    const anchorRect = anchor.getBoundingClientRect();
+    const coordinate = anchor === button ? findCurrentCoordinateElement(footer) : null;
     const coordinateRect = coordinate ? coordinate.getBoundingClientRect() : null;
     const rightBoundary = Math.min(
       hostRect.right - 8,
       coordinateRect && coordinateRect.width ? coordinateRect.left - 8 : Number.POSITIVE_INFINITY
     );
-    const left = Math.round(Math.max(0, buttonRect.right - hostRect.left + 8));
+    const left = Math.round(Math.max(0, anchorRect.right - hostRect.left + 8));
     const availableWidth = Math.max(220, rightBoundary - hostRect.left - left);
     const panelHeight = panel.offsetHeight || 26;
-    const top = Math.round(Math.max(0, buttonRect.top - hostRect.top + (buttonRect.height - panelHeight) / 2));
+    const top = Math.round(Math.max(0, anchorRect.top - hostRect.top + (anchorRect.height - panelHeight) / 2));
 
     // The panel is absolute inside the same positioned container as the camera
     // footer. Its coordinates describe the container-relative layout, not the
@@ -2900,13 +4553,21 @@
   }
 
   function repositionVideoMetricsPanelNow() {
-    if (!FEATURE_FLAGS.videoMetrics || !isRemoteControlTabActive()) return;
+    if (!FEATURE_FLAGS.videoMetrics) return;
+    if (!isRemoteControlLiveViewActive()) {
+      clearVideoMetricsOutsideLiveView();
+      return;
+    }
     const panel = document.getElementById('sveav-video-metrics');
     const button = findVideoMetricsEmergencyButton();
     if (panel && button) positionVideoMetricsPanel(panel, button);
   }
 
   function ensureVideoMetricsPanel(button) {
+    if (!FEATURE_FLAGS.videoMetrics || !isRemoteControlLiveViewActive()) {
+      clearVideoMetricsOutsideLiveView();
+      return null;
+    }
     let panel = document.getElementById('sveav-video-metrics');
     if (!panel) {
       panel = document.createElement('span');
@@ -2923,14 +4584,19 @@
           : '');
     }
 
-    document.querySelectorAll('.sveav-video-metrics').forEach(candidate => {
-      if (candidate !== panel) candidate.remove();
-    });
+    runEachStepResult(
+      'video metrics duplicate cleanup',
+      document.querySelectorAll('.sveav-video-metrics'),
+      candidate => {
+        if (candidate !== panel) candidate.remove();
+      }
+    );
 
     // Keep the indicator out of Vue-managed `.btn-wrap` (which also owns the
     // native “当前坐标” block). The page's positioned left column is stable and
     // scrolls with the emergency-stop button.
-    const host = findVideoMetricsHost(button);
+    const anchor = findVideoMetricsPositionAnchor(button);
+    const host = findVideoMetricsHost(button, anchor);
     if (panel.parentElement !== host) host.appendChild(panel);
     positionVideoMetricsPanel(panel, button);
     return panel;
@@ -2948,24 +4614,64 @@
     videoMetricsLastFrameSrc = src;
     videoMetricsFrameTimes.push(now);
     videoMetricsFrameTimes = videoMetricsFrameTimes.filter(time => now - time <= VIDEO_METRICS_SAMPLE_MS);
-    updateVideoMetricsPanel();
+    recordVideoAutoRecoveryFrame(image);
+    updateVideoMetricsPanelSafely();
+  }
+
+  function recordVideoAutoRecoveryFrame(image) {
+    const src = image && (image.getAttribute('src') || image.currentSrc || image.src || '');
+    if (!src || src === videoAutoRecoveryState.lastFrameSrc) return;
+
+    videoAutoRecoveryState.lastFrameAt = Date.now();
+    videoAutoRecoveryState.lastFrameSrc = src;
+    noteVideoFrameAvailable();
+  }
+
+  function recordVideoAutoRecoveryFrameSafely(image) {
+    return runApplyStep('video auto recovery frame record', () => recordVideoAutoRecoveryFrame(image));
+  }
+
+  function recordVideoMetricsFrameSafely(image) {
+    return runApplyStep('video metrics frame record', () => recordVideoMetricsFrame(image));
+  }
+
+  function updateVideoMetricsPanelSafely() {
+    return runApplyStep('video metrics panel update', updateVideoMetricsPanel);
   }
 
   function installVideoMetricsObserver(image) {
     if (videoMetricsImage === image && videoMetricsObserver) return;
-    stopVideoMetricsSampling();
-    videoMetricsImage = image;
-    videoMetricsObserver = new MutationObserver(records => {
-      if (!FEATURE_FLAGS.videoMetrics || !isRemoteControlTabActive()) {
-        removeVideoMetricsDisplay();
-        return;
-      }
-      if (records.some(record => record.type === 'attributes' && record.attributeName === 'src')) {
-        recordVideoMetricsFrame(image);
-      }
+    runApplyStep('video metrics previous sampling stop', stopVideoMetricsSampling);
+
+    const observerResult = runApplyStepResult('video metrics observer creation', () => new MutationObserver(records => {
+      runApplyStep('video metrics frame observation', () => {
+        const context = runApplyStepResult('video metrics observation context check', () =>
+          supportsMapAndVideoMetrics() && FEATURE_FLAGS.videoMetrics && isRemoteControlLiveViewActive()
+        );
+        if (!context.ok) return;
+        if (!context.value) {
+          clearVideoMetricsOutsideLiveView();
+          return;
+        }
+        if (records.some(record => record.type === 'attributes' && record.attributeName === 'src')) {
+          recordVideoMetricsFrameSafely(image);
+        }
+      });
+    }));
+    if (!observerResult.ok || !observerResult.value) return;
+
+    const nextObserver = observerResult.value;
+    const observeResult = runApplyStepResult('video metrics observer install', () => {
+      nextObserver.observe(image, { attributes: true, attributeFilter: ['src'] });
     });
-    videoMetricsObserver.observe(image, { attributes: true, attributeFilter: ['src'] });
-    recordVideoMetricsFrame(image);
+    if (!observeResult.ok) {
+      runApplyStep('video metrics failed observer cleanup', () => nextObserver.disconnect());
+      return;
+    }
+
+    videoMetricsImage = image;
+    videoMetricsObserver = nextObserver;
+    recordVideoMetricsFrameSafely(image);
   }
 
   function updateVideoMetricsPanel() {
@@ -2973,7 +4679,8 @@
     if (!panel) return;
 
     const now = Date.now();
-    const latencyInfo = resolveNetworkLatencyDisplay();
+    const latencyInfo = runApplyStep('network latency display resolution', resolveNetworkLatencyDisplay)
+      || { sn: '', value: '', error: '' };
     videoMetricsFrameTimes = videoMetricsFrameTimes.filter(time => now - time <= VIDEO_METRICS_SAMPLE_MS);
     const duration = videoMetricsFrameTimes.length > 1
       ? videoMetricsFrameTimes[videoMetricsFrameTimes.length - 1] - videoMetricsFrameTimes[0]
@@ -2985,7 +4692,22 @@
 
     let statusText = tr('接收中断');
     let statusState = 'waiting';
-    if (videoMetricsLastFrameAt) {
+    if (videoAutoRecoveryState.exhausted) {
+      statusText = tr('重连已停止', 'Reconnect stopped');
+      statusState = 'stalled';
+    } else if (videoAutoRecoveryState.recovering) {
+      statusText = tr(
+        `重连 ${videoAutoRecoveryState.attempts}/${VIDEO_AUTO_RECOVERY_MAX_ATTEMPTS}`,
+        `Reconnect ${videoAutoRecoveryState.attempts}/${VIDEO_AUTO_RECOVERY_MAX_ATTEMPTS}`
+      );
+      statusState = 'stalled';
+    } else if (videoAutoRecoveryState.attempts > 0 && silenceMs > VIDEO_AUTO_RECOVERY_GRACE_MS) {
+      statusText = tr(
+        `待重连 ${Math.min(videoAutoRecoveryState.attempts + 1, VIDEO_AUTO_RECOVERY_MAX_ATTEMPTS)}/${VIDEO_AUTO_RECOVERY_MAX_ATTEMPTS}`,
+        `Retry ${Math.min(videoAutoRecoveryState.attempts + 1, VIDEO_AUTO_RECOVERY_MAX_ATTEMPTS)}/${VIDEO_AUTO_RECOVERY_MAX_ATTEMPTS}`
+      );
+      statusState = 'unstable';
+    } else if (videoMetricsLastFrameAt) {
       if (silenceMs > VIDEO_METRICS_STALLED_AFTER_MS) {
         statusText = tr('接收中断');
         statusState = 'stalled';
@@ -3018,48 +4740,54 @@
       fpsElement.classList.toggle('sveav-video-fps-red', Number.isFinite(numericFps) && numericFps < 2);
     }
 
-    const latencyElement = panel.querySelector('[data-field="latency"]');
-    if (latencyElement) {
+    runApplyStep('network latency panel update', () => {
+      const latencyElement = panel.querySelector('[data-field="latency"]');
+      if (!latencyElement) return;
       applyNetworkLatencyTone(latencyElement, latencyInfo.value);
       latencyElement.title = latencyInfo.value
         ? tr('从设备详情接口实时读取车机端网络延迟，每 5 秒刷新', 'Live vehicle network latency from the device API, refreshed every 5 seconds')
         : (latencyInfo.error
           ? tr(`网络延迟暂时读取失败：${latencyInfo.error}`, `Network latency is temporarily unavailable: ${latencyInfo.error}`)
           : tr('正在从设备详情接口读取网络延迟', 'Reading network latency from the device API'));
-    }
+    });
 
     panel.title = tr(
-      statusText + '；帧率颜色：绿色 ≥ 4 FPS，黄色 2–3.9 FPS，红色 < 2 FPS；采样窗口 5 秒',
-      statusText + '; FPS colors: green ≥ 4 FPS, yellow 2–3.9 FPS, red < 2 FPS; 5-second sample window'
+      statusText + '；帧率颜色：绿色 ≥ 4 FPS，黄色 2–3.9 FPS，红色 < 2 FPS；采样窗口 5 秒；断流重连最多 20 次，每次超时 7 秒，失败后等待 10 秒，最长约 5 分 38 秒；恢复画面后重新计数' + (videoAutoRecoveryState.lastFailure ? '；最近错误：' + videoAutoRecoveryState.lastFailure : ''),
+      statusText + '; FPS colors: green ≥ 4 FPS, yellow 2–3.9 FPS, red < 2 FPS; 5-second sample window; stream reconnect: up to 20 attempts, each with a 7-second timeout and a 10-second retry gap, stopping after about 5 minutes 38 seconds; the count resets after video returns' + (videoAutoRecoveryState.lastFailure ? '; last error: ' + videoAutoRecoveryState.lastFailure : '')
     );
   }
 
   function updateVideoMetricsDisplay() {
-    if (!FEATURE_FLAGS.videoMetrics || !isRemoteControlTabActive()) {
-      pauseVideoAutoRecoveryWindow();
-      removeVideoMetricsDisplay();
+    const context = runApplyStepResult('video metrics live view context check', () =>
+      supportsMapAndVideoMetrics() && FEATURE_FLAGS.videoMetrics && isRemoteControlLiveViewActive()
+    );
+    if (!context.ok) return;
+    if (!context.value) {
+      clearVideoMetricsOutsideLiveView();
       return;
     }
 
-    maybeAutoRecoverVideo();
-
-    const button = findVideoMetricsEmergencyButton();
+    const buttonResult = runApplyStepResult('video metrics emergency button lookup', findVideoMetricsEmergencyButton);
+    if (!buttonResult.ok) return;
+    const button = buttonResult.value;
     if (!button) {
-      removeVideoMetricsDisplay();
+      runApplyStep('video metrics display removal', removeVideoMetricsDisplay);
       return;
     }
 
     // The metrics panel must stay visible while the video stream is still
     // connecting or temporarily absent. Only the frame sampler depends on the
     // live image element.
-    ensureVideoMetricsPanel(button);
-    const image = findLiveVideoImage();
-    if (image) {
-      installVideoMetricsObserver(image);
+    runApplyStep('video metrics panel ensure', () => ensureVideoMetricsPanel(button));
+
+    const imageResult = runApplyStepResult('video metrics live image lookup', findLiveVideoImage);
+    if (!imageResult.ok) return;
+    if (imageResult.value) {
+      runApplyStep('video metrics observer install', () => installVideoMetricsObserver(imageResult.value));
     } else {
-      stopVideoMetricsSampling();
+      runApplyStep('video metrics sampling stop without image', stopVideoMetricsSampling);
     }
-    updateVideoMetricsPanel();
+    runApplyStep('video metrics panel refresh', updateVideoMetricsPanel);
   }
 
   function findComponentReportSwitch() {
@@ -3150,22 +4878,33 @@
   }
 
   function syncDeviceQuickControls() {
-    if (!FEATURE_FLAGS.fillLight) {
-      document.querySelectorAll('.sveav-device-quick-controls').forEach(group => group.remove());
+    // Fill-light controls are part of the live camera view only. Requiring the
+    // same live-view guard as video metrics prevents stale SPA DOM from leaking
+    // the button into task/path/parameter pages or other device modules.
+    if (!FEATURE_FLAGS.fillLight || !isRemoteControlLiveViewActive()) {
+      runEachStepResult(
+        'fill light stale controls cleanup outside live view',
+        document.querySelectorAll('.sveav-device-quick-controls'),
+        group => group.remove()
+      );
       return;
     }
 
     const actionTitle = findDeviceEscapeActionTitle();
-    const highSpeedButton = findDeviceHighSpeedButton();
-    const speedGroup = highSpeedButton?.parentElement || null;
-    document.querySelectorAll('.sveav-device-quick-controls').forEach(group => {
-      if (!actionTitle || !speedGroup || group.parentElement !== speedGroup || group.previousElementSibling !== highSpeedButton) {
-        group.remove();
+    const emergencyButton = findVisibleCameraEmergencyButton();
+    const emergencyGroup = emergencyButton?.parentElement || null;
+    runEachStepResult(
+      'fill light misplaced controls cleanup',
+      document.querySelectorAll('.sveav-device-quick-controls'),
+      group => {
+        if (!actionTitle || !emergencyGroup || group.parentElement !== emergencyGroup || group.previousElementSibling !== emergencyButton) {
+          group.remove();
+        }
       }
-    });
-    if (!actionTitle || !highSpeedButton || !speedGroup) return;
+    );
+    if (!actionTitle || !emergencyButton || !emergencyGroup) return;
 
-    let group = speedGroup.querySelector(':scope > .sveav-device-quick-controls');
+    let group = emergencyGroup.querySelector(':scope > .sveav-device-quick-controls');
     if (!group) {
       group = document.createElement('span');
       group.className = 'sveav-device-quick-controls';
@@ -3175,7 +4914,11 @@
 
     // v1.0.45: the report shortcut is intentionally removed. Reuse the native
     // report switch in the background only when the fill-light state must be read.
-    group.querySelectorAll('.sveav-device-report-control').forEach(button => button.remove());
+    runEachStepResult(
+      'fill light legacy report control cleanup',
+      group.querySelectorAll('.sveav-device-report-control'),
+      button => button.remove()
+    );
     group.setAttribute('aria-label', tr('补光灯快捷控制'));
 
     let lightButton = group.querySelector('.sveav-device-light-control');
@@ -3186,14 +4929,14 @@
       lightButton.addEventListener('click', event => {
         event.preventDefault();
         event.stopPropagation();
-        void handleFillLightShortcut(lightButton);
+        void runAsyncStep('fill light shortcut', () => handleFillLightShortcut(lightButton));
       });
       group.append(lightButton);
     }
 
-    // 补光灯放在“高速”右侧并紧邻高速按钮。
-    if (group.parentElement !== speedGroup || group.previousElementSibling !== highSpeedButton) {
-      highSpeedButton.insertAdjacentElement('afterend', group);
+    // 补光灯放在底部“紧急停止”右侧，避免遮挡顶部视频指标栏。
+    if (group.parentElement !== emergencyGroup || group.previousElementSibling !== emergencyButton) {
+      emergencyButton.insertAdjacentElement('afterend', group);
     }
 
     const reportSwitch = findComponentReportSwitch();
@@ -3390,7 +5133,7 @@
   }
 
   function formatAlarmLocation(record) {
-    const mapName = normalizeSummaryText(record && record.mapName);
+    const mapName = formatMapNameDisplayText(record && record.mapName);
     const sectionName = normalizeSummaryText(record && record.sectionName);
     const orderValue = record && record.sectionOrder;
     const hasOrder =
@@ -3863,12 +5606,20 @@
       panel.setAttribute('aria-label', tr('设备异常、维保与操作记录'));
     }
 
-    card.querySelectorAll('.sveav-fault-records').forEach(element => element.remove());
-    [...parent.children].forEach(element => {
-      if (element !== panel && element.classList && element.classList.contains('sveav-fault-records')) {
-        element.remove();
+    runEachStepResult(
+      'fault record nested panel cleanup',
+      card.querySelectorAll('.sveav-fault-records'),
+      element => element.remove()
+    );
+    runEachStepResult(
+      'fault record sibling panel cleanup',
+      parent.children,
+      element => {
+        if (element !== panel && element.classList && element.classList.contains('sveav-fault-records')) {
+          element.remove();
+        }
       }
-    });
+    );
 
     if (panel.parentElement !== parent || panel.previousElementSibling !== card) {
       card.insertAdjacentElement('afterend', panel);
@@ -4593,14 +6344,15 @@
     }
 
     fallbackButton.addEventListener('click', () => {
-      void reloadCurrentVideoForPlayback();
+      void runAsyncStep('alarm video replay', reloadCurrentVideoForPlayback);
     });
-    video.addEventListener('loadeddata', tryPlay);
-    video.addEventListener('canplay', tryPlay);
+    const guardedTryPlay = () => void runAsyncStep('alarm video autoplay', tryPlay);
+    video.addEventListener('loadeddata', guardedTryPlay);
+    video.addEventListener('canplay', guardedTryPlay);
     video.addEventListener('play', () => {
       if (needsReloadForReplay && !replayInProgress) {
         video.pause();
-        void reloadCurrentVideoForPlayback();
+        void runAsyncStep('alarm video replay after play event', reloadCurrentVideoForPlayback);
         return;
       }
       endedNormally = false;
@@ -4632,7 +6384,7 @@
       if (!needsReloadForReplay || replayInProgress) return;
       event.preventDefault();
       event.stopPropagation();
-      void reloadCurrentVideoForPlayback();
+      void runAsyncStep('alarm video replay after click', reloadCurrentVideoForPlayback);
     });
     async function loadVideoAt(index, options = {}) {
       if (closed || playlist.length === 0) return false;
@@ -4669,7 +6421,7 @@
         video.load();
         window.setTimeout(() => {
           if (!closed && token === loadToken && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
-            void tryPlay();
+            void runAsyncStep('alarm video delayed autoplay', tryPlay);
           }
         }, 350);
         return true;
@@ -4687,7 +6439,7 @@
 
     function switchVideo(direction) {
       if (closed || playlist.length < 2) return;
-      void loadVideoAt((currentIndex + direction + playlist.length) % playlist.length);
+      void runAsyncStep('alarm video switch', () => loadVideoAt((currentIndex + direction + playlist.length) % playlist.length));
     }
 
     function videoDownloadFileName(selected) {
@@ -4765,7 +6517,9 @@
       }
     }
 
-    downloadButton.addEventListener('click', () => void downloadCurrentVideo());
+    downloadButton.addEventListener('click', () => {
+      void runAsyncStep('alarm video download', downloadCurrentVideo);
+    });
     previousArrow.addEventListener('click', () => switchVideo(-1));
     nextArrow.addEventListener('click', () => switchVideo(1));
     navigationPrevious.addEventListener('click', () => switchVideo(-1));
@@ -5340,7 +7094,7 @@
       retry.addEventListener('click', event => {
         event.preventDefault();
         event.stopPropagation();
-        options.onRetry();
+        runApplyStep('record retry click', () => options.onRetry());
       });
       message.append(retry);
     }
@@ -5449,12 +7203,25 @@
     let ready = false;
     let pollTimer = null;
     let closeWatchTimer = null;
+    let previewDocumentClickTarget = null;
+    let previewDocumentClickHandler = null;
 
     const cleanup = () => {
       if (closed) return;
       closed = true;
       if (pollTimer) window.clearTimeout(pollTimer);
       if (closeWatchTimer) window.clearInterval(closeWatchTimer);
+      try {
+        if (previewDocumentClickTarget && previewDocumentClickHandler) {
+          previewDocumentClickTarget.removeEventListener(
+            'click',
+            previewDocumentClickHandler,
+            true
+          );
+        }
+      } catch {}
+      previewDocumentClickTarget = null;
+      previewDocumentClickHandler = null;
       try {
         frame.contentWindow?.stop?.();
       } catch {
@@ -5518,7 +7285,10 @@
       };
 
       try {
-        frame.contentDocument?.addEventListener('click', onPreviewDocumentClick, true);
+        const previewDocument = frame.contentDocument;
+        previewDocument?.addEventListener('click', onPreviewDocumentClick, true);
+        previewDocumentClickTarget = previewDocument || null;
+        previewDocumentClickHandler = previewDocument ? onPreviewDocumentClick : null;
       } catch {
         // The polling fallback below still handles close actions.
       }
@@ -5725,19 +7495,21 @@
     const timeColumnId = timeHeader && timeHeader.getAttribute('colid');
 
     rememberAlarmRecordBaseWidths(table);
-    headerTables.forEach(group => {
-      if (group.querySelector(':scope > .' + ALARM_RECORD_OPERATION_COL_CLASS)) return;
-      const col = document.createElement('col');
-      col.className = ALARM_RECORD_OPERATION_COL_CLASS;
-      col.name = 'sveav_alarm_operation_col';
-      col.style.width = String(ALARM_RECORD_OPERATION_WIDTH) + 'px';
-      const cols = [...group.children].filter(node => node.tagName === 'COL');
-      const timeCol = timeColumnId
-        ? cols.find(node => node.getAttribute('name') === timeColumnId || node.getAttribute('colid') === timeColumnId)
-        : null;
-      const before = timeCol || (timeIndex >= 0 ? cols[timeIndex] : null) || cols[0] || null;
-      group.insertBefore(col, before);
-    });
+    for (const group of headerTables) {
+      runApplyStepResult('alarm operation colgroup enhancement', () => {
+        if (group.querySelector(':scope > .' + ALARM_RECORD_OPERATION_COL_CLASS)) return;
+        const col = document.createElement('col');
+        col.className = ALARM_RECORD_OPERATION_COL_CLASS;
+        col.name = 'sveav_alarm_operation_col';
+        col.style.width = String(ALARM_RECORD_OPERATION_WIDTH) + 'px';
+        const cols = [...group.children].filter(node => node.tagName === 'COL');
+        const timeCol = timeColumnId
+          ? cols.find(node => node.getAttribute('name') === timeColumnId || node.getAttribute('colid') === timeColumnId)
+          : null;
+        const before = timeCol || (timeIndex >= 0 ? cols[timeIndex] : null) || cols[0] || null;
+        group.insertBefore(col, before);
+      });
+    }
 
     if (!headerRow.querySelector(':scope > .' + ALARM_RECORD_OPERATION_HEADER_CLASS)) {
       const header = document.createElement('th');
@@ -5862,12 +7634,16 @@
         }
         button.disabled = true;
         button.textContent = tr('查询中…', 'Searching…');
-        void openAlarmVideoInline(record).finally(() => {
-          window.setTimeout(() => {
-            if (!button.isConnected) return;
-            button.disabled = false;
-            button.textContent = tr('查视频', 'Find video');
-          }, 900);
+        void runAsyncStep('alarm record video action', async () => {
+          try {
+            await openAlarmVideoInline(record);
+          } finally {
+            window.setTimeout(() => {
+              if (!button.isConnected) return;
+              button.disabled = false;
+              button.textContent = tr('查视频', 'Find video');
+            }, 900);
+          }
         });
       });
       actions.append(button);
@@ -5888,7 +7664,7 @@
           showAlarmActionToast(tr('无法读取这条告警的时间或 SN', 'Could not read this alarm time or SN'));
           return;
         }
-        void handleFaultPortCopy(button, record, record.sn);
+        void runAsyncStep('alarm table port copy', () => handleFaultPortCopy(button, record, record.sn));
       });
       actions.append(button);
     }
@@ -5946,23 +7722,31 @@
   }
 
   function cleanupAlarmRecordListActions() {
-    document.querySelectorAll('.' + ALARM_RECORD_LEGACY_TIME_CELL_CLASS).forEach(cell => {
-      const content = cell.querySelector('.vxe-cell');
-      if (!content) return;
-      content.querySelectorAll(':scope > .sveav-alarm-time-actions').forEach(node => node.remove());
-      const timeValue = content.querySelector(':scope > .sveav-alarm-time-value');
-      if (timeValue) timeValue.replaceWith(...timeValue.childNodes);
-      cell.classList.remove(ALARM_RECORD_LEGACY_TIME_CELL_CLASS);
-    });
+    for (const cell of document.querySelectorAll('.' + ALARM_RECORD_LEGACY_TIME_CELL_CLASS)) {
+      runApplyStepResult('legacy alarm time cell cleanup', () => {
+        const content = cell.querySelector('.vxe-cell');
+        if (!content) return;
+        for (const node of content.querySelectorAll(':scope > .sveav-alarm-time-actions')) {
+          runApplyStepResult('legacy alarm time action cleanup', () => node.remove());
+        }
+        const timeValue = content.querySelector(':scope > .sveav-alarm-time-value');
+        if (timeValue) timeValue.replaceWith(...timeValue.childNodes);
+        cell.classList.remove(ALARM_RECORD_LEGACY_TIME_CELL_CLASS);
+      });
+    }
 
-    document.querySelectorAll('.sveav-alarm-record-enhanced').forEach(table => {
-      restoreAlarmRecordTableWidth(table);
-      table.querySelectorAll(`.${ALARM_RECORD_OPERATION_CELL_CLASS}, .${ALARM_RECORD_OPERATION_HEADER_CLASS}, .${ALARM_RECORD_OPERATION_COL_CLASS}`).forEach(node => node.remove());
-      table.classList.remove('sveav-alarm-record-enhanced');
-      delete table.dataset.sveavAlarmOpsBaseHeaderWidth;
-      delete table.dataset.sveavAlarmOpsBaseBodyWidth;
-      delete table.dataset.sveavAlarmOpsBaseBorderWidth;
-    });
+    for (const table of document.querySelectorAll('.sveav-alarm-record-enhanced')) {
+      runApplyStepResult('alarm record table cleanup', () => {
+        restoreAlarmRecordTableWidth(table);
+        for (const node of table.querySelectorAll(`.${ALARM_RECORD_OPERATION_CELL_CLASS}, .${ALARM_RECORD_OPERATION_HEADER_CLASS}, .${ALARM_RECORD_OPERATION_COL_CLASS}`)) {
+          runApplyStepResult('alarm record operation node cleanup', () => node.remove());
+        }
+        table.classList.remove('sveav-alarm-record-enhanced');
+        delete table.dataset.sveavAlarmOpsBaseHeaderWidth;
+        delete table.dataset.sveavAlarmOpsBaseBodyWidth;
+        delete table.dataset.sveavAlarmOpsBaseBorderWidth;
+      });
+    }
   }
 
   function enhanceAlarmRecordListActions() {
@@ -5976,8 +7760,10 @@
     }
     const table = findAlarmRecordTable();
     if (!table) return;
-    ensureAlarmRecordOperationColumn(table);
-    table.querySelectorAll('.vxe-body--row').forEach(enhanceAlarmRecordRow);
+    runApplyStepResult('alarm operation column enhancement', () => ensureAlarmRecordOperationColumn(table));
+    for (const row of table.querySelectorAll('.vxe-body--row')) {
+      runApplyStepResult('alarm record row enhancement', () => enhanceAlarmRecordRow(row));
+    }
   }
   function renderFaultRecordColumn(container, state, sn, panel) {
     if (!FEATURE_FLAGS.abnormalRecords || !state) return;
@@ -5989,9 +7775,11 @@
       appendRecordStatus(container, tr(`告警记录读取失败：${state.error}`, `Failed to load alarm records: ${state.error}`), {
         error: true,
         onRetry() {
-          faultRecordStates.delete(sn);
-          panel.dataset.sveavFaultSignature = '';
-          updateFaultRecordsDisplay();
+          runApplyStep('fault record retry', () => {
+            faultRecordStates.delete(sn);
+            panel.dataset.sveavFaultSignature = '';
+            updateFaultRecordsDisplay();
+          });
         }
       });
       return;
@@ -6002,15 +7790,19 @@
     }
 
     const locationGroups = new Map();
+    let locationGroupReadFailed = false;
     for (const record of state.records) {
-      const locationKey = normalizeSummaryText(record.location).toLocaleLowerCase();
-      if (!locationKey || locationKey === '-') continue;
-      let group = locationGroups.get(locationKey);
-      if (!group) {
-        group = { count: 0, colorIndex: -1, color: null };
-        locationGroups.set(locationKey, group);
-      }
-      group.count += 1;
+      const groupResult = runApplyStepResult('fault record location grouping', () => {
+        const locationKey = normalizeSummaryText(record.location).toLocaleLowerCase();
+        if (!locationKey || locationKey === '-') return;
+        let group = locationGroups.get(locationKey);
+        if (!group) {
+          group = { count: 0, colorIndex: -1, color: null };
+          locationGroups.set(locationKey, group);
+        }
+        group.count += 1;
+      });
+      if (!groupResult.ok) locationGroupReadFailed = true;
     }
 
     let colorIndex = 0;
@@ -6027,7 +7819,10 @@
       || (savedMapSummary && savedMapSummary.country)
       || '';
 
-    state.records.forEach((record, index) => {
+    let failedItemCount = 0;
+    for (let index = 0; index < state.records.length; index += 1) {
+      const record = state.records[index];
+      const itemResult = runApplyStepResult('fault record item render', () => {
       const item = document.createElement('article');
       item.className = 'sveav-fault-item';
       const locationKey = normalizeSummaryText(record.location).toLocaleLowerCase();
@@ -6072,7 +7867,7 @@
           event.preventDefault();
           event.stopPropagation();
           if (portButton.disabled) return;
-          void handleFaultPortCopy(portButton, record, sn);
+          void runAsyncStep('fault record port copy', () => handleFaultPortCopy(portButton, record, sn));
         });
         actions.append(portButton);
       }
@@ -6089,12 +7884,16 @@
           if (locationButton.disabled) return;
           locationButton.disabled = true;
           locationButton.textContent = tr('打开中…');
-          openAlarmLocationInline(record).finally(() => {
-            window.setTimeout(() => {
-              if (!locationButton.isConnected) return;
-              locationButton.disabled = false;
-              locationButton.textContent = tr('查看位置');
-            }, 700);
+          void runAsyncStep('fault record location action', async () => {
+            try {
+              await openAlarmLocationInline(record);
+            } finally {
+              window.setTimeout(() => {
+                if (!locationButton.isConnected) return;
+                locationButton.disabled = false;
+                locationButton.textContent = tr('查看位置');
+              }, 700);
+            }
           });
         });
         actions.append(locationButton);
@@ -6112,12 +7911,16 @@
           if (videoButton.disabled) return;
           videoButton.disabled = true;
           videoButton.textContent = tr('查询中…');
-          openAlarmVideoInline(record).finally(() => {
-            window.setTimeout(() => {
-              if (!videoButton.isConnected) return;
-              videoButton.disabled = false;
-              videoButton.textContent = tr('查看视频');
-            }, 900);
+          void runAsyncStep('fault record video action', async () => {
+            try {
+              await openAlarmVideoInline(record);
+            } finally {
+              window.setTimeout(() => {
+                if (!videoButton.isConnected) return;
+                videoButton.disabled = false;
+                videoButton.textContent = tr('查看视频');
+              }, 900);
+            }
           });
         });
         actions.append(videoButton);
@@ -6130,7 +7933,12 @@
         item.append(number, fields);
       }
       container.append(item);
-    });
+      });
+      if (!itemResult.ok) failedItemCount += 1;
+    }
+    if (failedItemCount || locationGroupReadFailed) {
+      throw new Error('fault record render incomplete: items=' + failedItemCount + ', groups=' + (locationGroupReadFailed ? 1 : 0));
+    }
   }
 
   function renderRepairRecordColumn(container, state, sn, panel) {
@@ -6143,9 +7951,11 @@
       appendRecordStatus(container, tr(`维保记录读取失败：${state.error}`, `Failed to load maintenance records: ${state.error}`), {
         error: true,
         onRetry() {
-          repairRecordStates.delete(sn);
-          panel.dataset.sveavFaultSignature = '';
-          updateFaultRecordsDisplay();
+          runApplyStep('repair record retry', () => {
+            repairRecordStates.delete(sn);
+            panel.dataset.sveavFaultSignature = '';
+            updateFaultRecordsDisplay();
+          });
         }
       });
       return;
@@ -6155,16 +7965,23 @@
       return;
     }
 
-    state.records.forEach(record => {
-      const item = document.createElement('article');
-      item.className = 'sveav-repair-item';
-      const fields = document.createElement('div');
-      fields.className = 'sveav-repair-fields';
-      appendFaultRecordLine(fields, '维保日期', record.date);
-      appendFaultRecordLine(fields, '维保主题', record.theme);
-      item.append(fields);
-      container.append(item);
-    });
+    let failedItemCount = 0;
+    for (const record of state.records) {
+      const itemResult = runApplyStepResult('repair record item render', () => {
+        const item = document.createElement('article');
+        item.className = 'sveav-repair-item';
+        const fields = document.createElement('div');
+        fields.className = 'sveav-repair-fields';
+        appendFaultRecordLine(fields, '维保日期', record.date);
+        appendFaultRecordLine(fields, '维保主题', record.theme);
+        item.append(fields);
+        container.append(item);
+      });
+      if (!itemResult.ok) failedItemCount += 1;
+    }
+    if (failedItemCount) {
+      throw new Error('repair record render incomplete: items=' + failedItemCount);
+    }
   }
 
   function appendOperationRecordPair(container, label, value, className) {
@@ -6194,9 +8011,11 @@
       appendRecordStatus(container, tr(`操作记录读取失败：${state.error}`, `Failed to load operation records: ${state.error}`), {
         error: true,
         onRetry() {
-          operationRecordStates.delete(sn);
-          panel.dataset.sveavFaultSignature = '';
-          updateFaultRecordsDisplay();
+          runApplyStep('operation record retry', () => {
+            operationRecordStates.delete(sn);
+            panel.dataset.sveavFaultSignature = '';
+            updateFaultRecordsDisplay();
+          });
         }
       });
       return;
@@ -6206,71 +8025,79 @@
       return;
     }
 
-    state.records.forEach(record => {
-      const item = document.createElement('article');
-      item.className = 'sveav-operation-item';
+    let failedItemCount = 0;
+    for (const record of state.records) {
+      const itemResult = runApplyStepResult('operation record item render', () => {
+        const item = document.createElement('article');
+        item.className = 'sveav-operation-item';
 
-      const fields = document.createElement('div');
-      fields.className = 'sveav-operation-fields';
+        const fields = document.createElement('div');
+        fields.className = 'sveav-operation-fields';
 
-      const firstLine = document.createElement('div');
-      firstLine.className = 'sveav-operation-line';
-      appendOperationRecordPair(firstLine, '操作时间', record.time, 'sveav-operation-pair-time');
-      appendOperationRecordPair(firstLine, '操作用户', record.operator, 'sveav-operation-pair-user');
+        const firstLine = document.createElement('div');
+        firstLine.className = 'sveav-operation-line';
+        appendOperationRecordPair(firstLine, '操作时间', record.time, 'sveav-operation-pair-time');
+        appendOperationRecordPair(firstLine, '操作用户', record.operator, 'sveav-operation-pair-user');
 
-      const secondLine = document.createElement('div');
-      secondLine.className = 'sveav-operation-line';
-      appendOperationRecordPair(secondLine, '操作模块', record.module, 'sveav-operation-pair-module');
-      appendOperationRecordPair(secondLine, '操作描述', record.description, 'sveav-operation-pair-description');
+        const secondLine = document.createElement('div');
+        secondLine.className = 'sveav-operation-line';
+        appendOperationRecordPair(secondLine, '操作模块', record.module, 'sveav-operation-pair-module');
+        appendOperationRecordPair(secondLine, '操作描述', record.description, 'sveav-operation-pair-description');
 
-      fields.append(firstLine, secondLine);
-      item.append(fields);
-      container.append(item);
-    });
+        fields.append(firstLine, secondLine);
+        item.append(fields);
+        container.append(item);
+      });
+      if (!itemResult.ok) failedItemCount += 1;
+    }
+    if (failedItemCount) {
+      throw new Error('operation record render incomplete: items=' + failedItemCount);
+    }
   }
 
-  let operationRecordHeightFrame = 0;
+  let recordLayoutFrame = 0;
+
+  function syncRecordColumnLayout(content) {
+    if (!content || !content.isConnected) return;
+    const recordItems = Array.from(content.children).filter(element =>
+      element.matches('.sveav-fault-item, .sveav-repair-item, .sveav-operation-item')
+    );
+    const visibleRows = recordItems.length
+      ? recordItems.slice(0, RECORD_VISIBLE_ROW_LIMIT)
+      : Array.from(content.children).filter(element => element.isConnected);
+    if (!visibleRows.length) {
+      content.style.minHeight = '0';
+      content.style.height = '1px';
+      content.style.maxHeight = '1px';
+      content.style.overflowY = 'auto';
+      return;
+    }
+
+    const contentStyle = getComputedStyle(content);
+    const rowGap = Number.parseFloat(contentStyle.rowGap) || 0;
+    const visibleHeight =
+      visibleRows.reduce((total, item) => total + item.getBoundingClientRect().height, 0) +
+      rowGap * Math.max(0, visibleRows.length - 1);
+    const nextHeight = Math.max(1, Math.ceil(visibleHeight + 2)) + 'px';
+
+    // Each column owns its own first-five-row height. A tall alarm item must not
+    // change repair/operation scrolling, and an empty column must not hide data.
+    if (content.style.minHeight !== '0') content.style.minHeight = '0';
+    if (content.style.height !== nextHeight) content.style.height = nextHeight;
+    if (content.style.maxHeight !== nextHeight) content.style.maxHeight = nextHeight;
+    if (content.style.overflowY !== 'auto') content.style.overflowY = 'auto';
+  }
 
   function syncRecordLayout(panel) {
     if (!panel || !panel.isConnected) return;
-    cancelAnimationFrame(operationRecordHeightFrame);
-    operationRecordHeightFrame = requestAnimationFrame(() => {
+    cancelAnimationFrame(recordLayoutFrame);
+    recordLayoutFrame = requestAnimationFrame(() => {
       if (!panel.isConnected) return;
-      const sourceContent = panel.querySelector(
-        '.sveav-fault-source-column .sveav-fault-column-content'
+      runEachStepResult(
+        'independent record column layout',
+        panel.querySelectorAll('.sveav-fault-column-content'),
+        content => syncRecordColumnLayout(content)
       );
-      if (!sourceContent || !sourceContent.isConnected) return;
-
-      const faultItems = Array.from(sourceContent.children).filter(
-        element => element.classList && element.classList.contains('sveav-fault-item')
-      );
-      const visibleRows = faultItems.length
-        ? faultItems.slice(0, FAULT_VISIBLE_RECORD_LIMIT)
-        : Array.from(sourceContent.children).filter(element => element.isConnected);
-      if (!visibleRows.length) return;
-
-      const contentStyle = getComputedStyle(sourceContent);
-      const rowGap = Number.parseFloat(contentStyle.rowGap) || 0;
-      const visibleHeight =
-        visibleRows.reduce((total, item) => total + item.getBoundingClientRect().height, 0) +
-        rowGap * Math.max(0, visibleRows.length - 1);
-      const targetHeight = Math.max(1, Math.ceil(visibleHeight + 2));
-      const nextHeight = `${targetHeight}px`;
-      if (sourceContent.style.maxHeight !== nextHeight) {
-        sourceContent.style.maxHeight = nextHeight;
-      }
-
-      const operationContent = panel.querySelector(
-        '.sveav-operation-column .sveav-fault-column-content'
-      );
-      if (!operationContent || !operationContent.isConnected) return;
-      // 操作记录始终采用异常列的真实内容高度，不跟随被右侧内容撑高的父级。
-      if (operationContent.style.height !== nextHeight) {
-        operationContent.style.height = nextHeight;
-      }
-      if (operationContent.style.maxHeight !== nextHeight) {
-        operationContent.style.maxHeight = nextHeight;
-      }
     });
   }
 
@@ -6296,7 +8123,9 @@
       return;
     }
 
-    panel.dataset.sveavFaultSignature = signature;
+    // Do not cache the signature until every enabled column has rendered.
+    // A failed column must remain retryable instead of freezing a partial panel.
+    panel.dataset.sveavFaultSignature = '';
     panel.dataset.sveavFaultSn = sn;
     panel.removeAttribute('aria-busy');
 
@@ -6345,32 +8174,36 @@
     header.addEventListener('click', event => {
       event.preventDefault();
       event.stopPropagation();
-      if (faultRecordExpandedSns.has(sn)) {
-        faultRecordExpandedSns.delete(sn);
-      } else {
-        faultRecordExpandedSns.add(sn);
-      }
-      panel.dataset.sveavFaultSignature = '';
-      renderFaultRecordPanel(panel, faultState, repairState, operationState, sn);
+      runApplyStep('fault record panel toggle', () => {
+        if (faultRecordExpandedSns.has(sn)) {
+          faultRecordExpandedSns.delete(sn);
+        } else {
+          faultRecordExpandedSns.add(sn);
+        }
+        panel.dataset.sveavFaultSignature = '';
+        updateFaultRecordsDisplay();
+      });
     });
 
     panel.classList.toggle('sveav-fault-collapsed', !expanded);
     if (panel.dataset.sveavFaultSurfaceBound !== '1') {
       panel.dataset.sveavFaultSurfaceBound = '1';
       panel.addEventListener('click', event => {
-        const bodyElement = panel.querySelector('.sveav-fault-body');
-        if (!bodyElement || !bodyElement.hidden) return;
-        if (event.target.closest('.sveav-fault-header')) return;
-        if (event.target.closest('a, button, input, select, textarea, [role="button"], [contenteditable="true"]')) {
-          return;
-        }
-        const currentSn = panel.dataset.sveavFaultSn;
-        if (!isLikelySn(currentSn)) return;
-        event.preventDefault();
-        event.stopPropagation();
-        faultRecordExpandedSns.add(currentSn);
-        panel.dataset.sveavFaultSignature = '';
-        updateFaultRecordsDisplay();
+        runApplyStep('fault record panel surface click', () => {
+          const bodyElement = panel.querySelector('.sveav-fault-body');
+          if (!bodyElement || !bodyElement.hidden) return;
+          if (event.target.closest('.sveav-fault-header')) return;
+          if (event.target.closest('a, button, input, select, textarea, [role="button"], [contenteditable="true"]')) {
+            return;
+          }
+          const currentSn = panel.dataset.sveavFaultSn;
+          if (!isLikelySn(currentSn)) return;
+          event.preventDefault();
+          event.stopPropagation();
+          faultRecordExpandedSns.add(currentSn);
+          panel.dataset.sveavFaultSignature = '';
+          updateFaultRecordsDisplay();
+        });
       });
     }
 
@@ -6387,6 +8220,7 @@
 
     const columns = document.createElement('div');
     columns.className = 'sveav-fault-columns';
+    let columnRenderFailed = false;
     const enabledColumnCount = Number(faultEnabled) + Number(repairEnabled) + Number(operationEnabled);
     columns.classList.toggle('sveav-fault-columns-single', enabledColumnCount === 1);
     columns.classList.toggle('sveav-fault-columns-triple', enabledColumnCount === 3);
@@ -6398,7 +8232,10 @@
         tr('近 30 天 · 仅设备异常')
       );
       faultColumn.column.classList.add('sveav-fault-source-column');
-      renderFaultRecordColumn(faultColumn.content, faultState, sn, panel);
+      const faultColumnResult = runApplyStepResult('fault record column render', () => {
+        renderFaultRecordColumn(faultColumn.content, faultState, sn, panel);
+      });
+      if (!faultColumnResult.ok) columnRenderFailed = true;
       columns.append(faultColumn.column);
     }
 
@@ -6407,7 +8244,11 @@
         tr('维保记录'),
         tr(`最近 ${REPAIR_RECORD_LIMIT} 条`, `Latest ${REPAIR_RECORD_LIMIT}`)
       );
-      renderRepairRecordColumn(repairColumn.content, repairState, sn, panel);
+      repairColumn.column.classList.add('sveav-repair-column');
+      const repairColumnResult = runApplyStepResult('repair record column render', () => {
+        renderRepairRecordColumn(repairColumn.content, repairState, sn, panel);
+      });
+      if (!repairColumnResult.ok) columnRenderFailed = true;
       columns.append(repairColumn.column);
     }
 
@@ -6417,13 +8258,17 @@
         tr(`最近 ${OPERATION_RECORD_LIMIT} 条`, `Latest ${OPERATION_RECORD_LIMIT}`)
       );
       operationColumn.column.classList.add('sveav-operation-column');
-      renderOperationRecordColumn(operationColumn.content, operationState, sn, panel);
+      const operationColumnResult = runApplyStepResult('operation record column render', () => {
+        renderOperationRecordColumn(operationColumn.content, operationState, sn, panel);
+      });
+      if (!operationColumnResult.ok) columnRenderFailed = true;
       columns.append(operationColumn.column);
     }
 
     body.append(columns);
     panel.replaceChildren(header, body);
-    syncRecordLayout(panel);
+    runApplyStep('fault record render layout sync', () => syncRecordLayout(panel));
+    if (!columnRenderFailed) panel.dataset.sveavFaultSignature = signature;
   }
 
   function updateFaultRecordsDisplay() {
@@ -6431,100 +8276,285 @@
     const repairEnabled = FEATURE_FLAGS.repairRecords;
     const operationEnabled = FEATURE_FLAGS.operationRecords;
     if (!faultEnabled && !repairEnabled && !operationEnabled) {
-      document.querySelectorAll('.sveav-fault-records').forEach(panel => panel.remove());
-      document.querySelectorAll('.sveav-fault-host').forEach(card => card.classList.remove('sveav-fault-host'));
+      runEachStepResult(
+        'fault record panel cleanup',
+        document.querySelectorAll('.sveav-fault-records'),
+        panel => panel.remove()
+      );
+      runEachStepResult(
+        'fault record host class cleanup',
+        document.querySelectorAll('.sveav-fault-host'),
+        card => card.classList.remove('sveav-fault-host')
+      );
       return;
     }
 
     const card = findFaultAlarmCard();
-    if (!card) return;
+    if (!card) {
+      runEachStepResult(
+        'fault record panel cleanup',
+        document.querySelectorAll('.sveav-fault-records'),
+        panel => panel.remove()
+      );
+      runEachStepResult(
+        'fault record host class cleanup',
+        document.querySelectorAll('.sveav-fault-host'),
+        host => host.classList.remove('sveav-fault-host')
+      );
+      return;
+    }
 
     const sn = readDetailSnForFaultRecords(card);
-    if (!isLikelySn(sn)) return;
+    if (!isLikelySn(sn)) {
+      // During SPA device switches the card can render before its SN is known.
+      // Remove the previous device's panel instead of leaving stale records.
+      runEachStepResult(
+        'fault record panel cleanup',
+        document.querySelectorAll('.sveav-fault-records'),
+        panel => panel.remove()
+      );
+      runEachStepResult(
+        'fault record host class cleanup',
+        document.querySelectorAll('.sveav-fault-host'),
+        host => host.classList.remove('sveav-fault-host')
+      );
+      return;
+    }
 
     const panel = ensureFaultRecordPanel(card);
     if (!panel) return;
-    const faultState = faultEnabled ? ensureFaultRecordState(sn) : null;
-    const repairState = repairEnabled ? ensureRepairRecordState(sn) : null;
-    const operationState = operationEnabled ? ensureOperationRecordState(sn) : null;
-    renderFaultRecordPanel(panel, faultState, repairState, operationState, sn);
-    syncRecordLayout(panel);
+    const faultState = faultEnabled
+      ? runApplyStep('fault record state', () => ensureFaultRecordState(sn)) || null
+      : null;
+    const repairState = repairEnabled
+      ? runApplyStep('repair record state', () => ensureRepairRecordState(sn)) || null
+      : null;
+    const operationState = operationEnabled
+      ? runApplyStep('operation record state', () => ensureOperationRecordState(sn)) || null
+      : null;
+    runApplyStep('fault record panel render', () => {
+      renderFaultRecordPanel(panel, faultState, repairState, operationState, sn);
+    });
+    runApplyStep('fault record layout sync', () => syncRecordLayout(panel));
+  }
+
+  function runApplyStepResult(label, callback) {
+    try {
+      return { ok: true, value: callback(), error: null };
+    } catch (error) {
+      // Optional enhancements are independent. One feature failure must be
+      // contained here and must never abort the remaining feature runners.
+      console.warn('[SVEAV] ' + label + ' failed', error);
+      return { ok: false, value: undefined, error };
+    }
   }
 
   function runApplyStep(label, callback) {
+    return runApplyStepResult(label, callback).value;
+  }
+
+  function runEachStepResult(label, items, callback) {
+    let total = 0;
+    let succeeded = 0;
+    let failed = 0;
+    const results = [];
     try {
-      callback();
+      for (const item of items || []) {
+        total += 1;
+        const result = runApplyStepResult(label + ' item ' + total, () => callback(item, total - 1));
+        results.push(result);
+        if (result.ok) succeeded += 1;
+        else failed += 1;
+      }
     } catch (error) {
-      // A failure in an optional enhancement must never stop access marking.
-      console.warn('[SVEAV] ' + label + ' failed', error);
+      console.warn('[SVEAV] ' + label + ' iteration failed', error);
+      failed += 1;
     }
+    return { ok: failed === 0, total, succeeded, failed, results };
+  }
+
+  function runAsyncStep(label, callback) {
+    let result;
+    try {
+      result = callback();
+    } catch (error) {
+      // Async entry points are also feature-owned. Convert both synchronous
+      // throws and rejected promises into a local warning so another feature
+      // (especially access marking) can keep running.
+      console.warn('[SVEAV] ' + label + ' failed', error);
+      return Promise.resolve(undefined);
+    }
+    return Promise.resolve(result).catch(error => {
+      console.warn('[SVEAV] ' + label + ' failed', error);
+      return undefined;
+    });
   }
 
   function applyAccessMarks() {
     if (!document.documentElement) return;
-    if (!FEATURE_FLAGS.accessMarker) {
-      restoreMarkedRows();
+    if (!FEATURE_FLAGS.accessMarker || !isStackerModule()) {
+      abnormalFilterActive = false;
+      lastAbnormalVisibleRowSignature = null;
+      runApplyStep('abnormal snapshot stop', stopAbnormalSnapshotRefresh);
+      runApplyStep('access mark cleanup outside stacker', restoreMarkedRows);
       return;
     }
 
     runApplyStep('marker palette', () => applyPalette());
 
-    try {
-      abnormalFilterActive = detectAbnormalFilterFromPage();
-    } catch (error) {
-      console.warn('[SVEAV] abnormal filter detection failed', error);
-      abnormalFilterActive = false;
+    let filterDetected = abnormalFilterActive;
+    let filterDetectionSucceeded = false;
+    runApplyStep('abnormal filter detection', () => {
+      filterDetected = detectAbnormalFilterFromPage();
+      filterDetectionSucceeded = true;
+    });
+    if (filterDetectionSucceeded) abnormalFilterActive = filterDetected;
+
+    // If either DOM probe fails, keep existing colors instead of treating the
+    // failed read as an authoritative empty/filtered list.
+    let tableLoading = true;
+    let tableLoadingReadSucceeded = false;
+    const tableLoadingResult = runApplyStepResult(
+      'device table loading detection',
+      isDeviceTableLoading
+    );
+    if (tableLoadingResult.ok) {
+      tableLoading = Boolean(tableLoadingResult.value);
+      tableLoadingReadSucceeded = true;
     }
+
+    let visibleRows = [];
+    let visibleRowsReadSucceeded = false;
+    const visibleRowsResult = runApplyStepResult(
+      'visible device rows read',
+      visibleDeviceRows
+    );
+    if (visibleRowsResult.ok && Array.isArray(visibleRowsResult.value)) {
+      visibleRows = visibleRowsResult.value;
+      visibleRowsReadSucceeded = true;
+    }
+
     if (abnormalFilterActive) {
       runApplyStep('abnormal device snapshot', () => {
-        requestAbnormalDeviceSnapshot();
+        // Refresh immediately whenever the rendered abnormal SN set changes.
+        // This covers native list refreshes, filter reloads and pagination:
+        // once a row disappears, the complete API snapshot is checked again
+        // instead of waiting up to 15 seconds or trusting cached VXE rows.
+        //
+        // A partial or failed DOM read is not authoritative. In that case do
+        // not replace the last visible-row signature and do not force a refresh
+        // from an incorrectly empty list.
+        let rowsChanged = false;
+        if (tableLoadingReadSucceeded && visibleRowsReadSucceeded) {
+          const signature = tableLoading
+            ? null
+            : [...new Set(
+              visibleRows
+                .map(row => normalizeSn(row.getAttribute('rowid')))
+                .filter(isLikelySn)
+            )].sort().join('|');
+          rowsChanged = signature !== null && signature !== lastAbnormalVisibleRowSignature;
+          if (signature !== null) lastAbnormalVisibleRowSignature = signature;
+        }
+        requestAbnormalDeviceSnapshot({ force: rowsChanged });
         scheduleAbnormalSnapshotRefresh();
       });
+    } else if (filterDetectionSucceeded) {
+      lastAbnormalVisibleRowSignature = null;
     }
 
     // Historical visits only color the current abnormal result list. Switching
     // to another list removes row colors but keeps the local visit history.
     if (!abnormalFilterActive) {
-      restoreMarkedRows();
+      // A failed detection is not evidence that the filter is absent. Keep the
+      // current colors and records until a later probe succeeds.
+      if (filterDetectionSucceeded) {
+        runApplyStep('access mark cleanup outside abnormal filter', restoreMarkedRows);
+      }
       return;
     }
 
-    // VXE reuses rows during pagination, so always remove old colors first and
-    // decide again from the current rowid and abnormal cell contents.
-    restoreMarkedRows();
-    const markedSns = new Set();
-    for (const row of visibleDeviceRows()) {
-      const sn = normalizeSn(row.getAttribute('rowid'));
-      if (!visited[sn] || !rowLooksAbnormal(row) || markedSns.has(sn)) continue;
-      markedSns.add(sn);
-      if (!managedWatches[sn] && visited[sn]) {
-        // Migrate records created by older versions without reintroducing the
-        // old "mark any visible row" behavior: only an existing visit is used.
-        rememberManagedWatch(sn, visited[sn].lastAt, visibleRecordTotal());
-      }
-      markRowsForSn(sn, row);
+    // VXE reuses rows during pagination. Reconcile to the desired SN set
+    // instead of clearing and re-adding every marker on every apply. The old
+    // clear-then-mark cycle produced MutationObserver work every frame and
+    // could leave a just-returned row uncolored while VXE was rebuilding it.
+    const desiredSns = new Set();
+    const desiredRows = new Map();
+    let rowSelectionFailed = false;
+    for (const row of visibleRows) {
+      const rowResult = runApplyStepResult('access mark row selection', () => {
+        const sn = normalizeSn(row.getAttribute('rowid'));
+        if (!visited[sn] || !rowLooksAbnormal(row) || desiredSns.has(sn)) return false;
+        desiredSns.add(sn);
+        desiredRows.set(sn, row);
+        return true;
+      });
+      if (!rowResult.ok) rowSelectionFailed = true;
     }
+
+    // Mark rows even if the table is still loading. Returning from device
+    // management often shows the saved row before VXE removes its loading mask.
+    for (const sn of desiredSns) {
+      runApplyStep('access mark row update', () => {
+        if (!managedWatches[sn] && visited[sn]) {
+          // Migrate records created by older versions without reintroducing the
+          // old "mark any visible row" behavior: only an existing visit is used.
+          rememberManagedWatch(sn, visited[sn].lastAt, visibleRecordTotal());
+        }
+        markRowsForSn(sn, desiredRows.get(sn));
+      });
+    }
+
+    // Never prune markers while the table is rebuilding, and never treat a
+    // temporary empty table as a completed zero-row snapshot. This was the
+    // loading race that removed a just-returned device's color permanently.
+    if (!tableLoadingReadSucceeded || !visibleRowsReadSucceeded) return;
+    if (tableLoading) return;
+    if (!visibleRows.length && abnormalDeviceSnapshot.count !== 0) return;
+    // An incomplete row selection is not authoritative. Keep the existing
+    // colors until every visible row can be classified on a later pass.
+    if (rowSelectionFailed) return;
+
+    runApplyStep('access mark reconciliation', () => reconcileRowMarkers(desiredSns));
   }
 
   function applyAllMarks() {
     if (!document.documentElement) return;
 
-    // Access marking runs first in its own error boundary. A map, video, API or
-    // record-panel error can no longer abort the marker workflow.
-    runApplyStep('access marks', applyAccessMarks);
-    runApplyStep('widget visibility', () => {
-      syncWidgetVisibility();
-      renderWidget();
+    runApplyStep('access route reapply', () => {
+      const routeHref = location.href;
+      if (routeHref !== lastAppliedRouteHref) {
+        lastAppliedRouteHref = routeHref;
+        // Some SPA builds replace the iframe URL without firing popstate or
+        // hashchange. The route-owning UI still needs deterministic cleanup.
+        runApplyStep('route-owned UI cleanup on href change', cleanupRouteOwnedUi);
+        scheduleAccessReapplyBurst();
+      }
     });
+
+    // Start or stop the video runtime synchronously as soon as the current
+    // page stops being the stacker live camera view.
+    runApplyStep('video metrics runtime', syncVideoMetricsRuntime);
+    runApplyStep('video auto recovery runtime', syncVideoAutoRecoveryRuntime);
+
+    // Every runner below owns its DOM, timers and cleanup. A failure in one
+    // feature cannot abort the marker workflow or any later enhancement.
+    runApplyStep('access marks', applyAccessMarks);
+    runApplyStep('widget visibility', syncWidgetVisibility);
+    runApplyStep('access widget render', renderWidget);
+    runApplyStep('native map name display', syncNativeMapNameDisplay);
     runApplyStep('map summary', updateMapSummaryDisplay);
+    runApplyStep('map select path labels', decorateMapSelectOptions);
+    runApplyStep('task path names', decorateTaskPathNames);
     runApplyStep('legacy detail button', removeLegacyDetailOpenPortButton);
-    runApplyStep('video metrics', updateVideoMetricsDisplay);
     runApplyStep('device quick controls', syncDeviceQuickControls);
     runApplyStep('fault records', updateFaultRecordsDisplay);
     runApplyStep('alarm record actions', enhanceAlarmRecordListActions);
     runApplyStep('video preview', () => {
       if (FEATURE_FLAGS.videoPreview) {
-        void applyPendingAlarmVideoSearch();
+        void applyPendingAlarmVideoSearch().catch(error => {
+          console.warn('[SVEAV] video preview runner failed', error);
+        });
       } else {
         clearPendingAlarmVideoSearch();
       }
@@ -6543,13 +8573,36 @@
     });
   }
 
+  function scheduleAccessReapplyBurst() {
+    for (const timer of accessReapplyTimers) window.clearTimeout(timer);
+    accessReapplyTimers = [];
+    // Detail/list navigation happens inside a SPA iframe. The list table can
+    // be replaced after the first animation frame, so use a short, bounded
+    // burst of re-applies instead of relying on a single observer callback.
+    for (const delay of [0, 120, 320, 700, 1400, 2500]) {
+      const timer = window.setTimeout(() => {
+        accessReapplyTimers = accessReapplyTimers.filter(item => item !== timer);
+        scheduleApply();
+      }, delay);
+      accessReapplyTimers.push(timer);
+    }
+  }
+
   function markVisited(sn, clickedAction) {
-    if (!FEATURE_FLAGS.accessMarker) return;
+    if (!FEATURE_FLAGS.accessMarker || !isStackerModule()) return;
     const normalized = normalizeSn(sn);
     if (!isLikelySn(normalized)) return;
 
     const now = new Date().toISOString();
-    const latest = readLatestVisited();
+    let latest = {};
+    runApplyStep('visited read before mark', () => {
+      latest = readLatestVisited();
+    });
+    if (!latest || typeof latest !== 'object' || Array.isArray(latest)) {
+      // Storage can be temporarily unavailable in an embedded page. Keep the
+      // click visible in this tab instead of dropping the access record.
+      latest = normalizeVisited(visited);
+    }
     const previous = latest[normalized];
     latest[normalized] = {
       firstAt: previous && previous.firstAt ? previous.firstAt : now,
@@ -6558,30 +8611,40 @@
     };
 
     visited = latest;
-    gm.set(KEYS.visited, visited);
-    rememberManagedWatch(normalized, now, visibleRecordTotal());
+    runApplyStep('visited persistence', () => gm.set(KEYS.visited, visited));
+    runApplyStep('managed watch persistence', () => {
+      rememberManagedWatch(normalized, now, visibleRecordTotal());
+    });
 
-    const row = findDeviceRowBySn(normalized);
-    if (row) markRowsForSn(normalized, row);
+    runApplyStep('access marker row update', () => {
+      const row = findDeviceRowBySn(normalized);
+      if (row) markRowsForSn(normalized, row);
+    });
 
-    renderWidget();
+    runApplyStep('access widget click render', renderWidget);
     scheduleApply();
   }
 
   function setColor(color) {
     if (!Object.prototype.hasOwnProperty.call(PALETTES, color)) return;
     settings = { ...settings, color };
-    saveSettings();
-    applyPalette();
+    runApplyStep('settings persistence after color change', saveSettings);
+    runApplyStep('marker palette after color change', applyPalette);
     scheduleApply();
-    renderWidget();
+    runApplyStep('access widget color render', renderWidget);
   }
 
   function undoLatest() {
     // Merge before deleting so an undo in this tab cannot erase a newer visit
     // made in another tab.
-    const latestVisited = readLatestVisited();
-    const latestWatches = readLatestManagedWatches();
+    let latestVisited = {};
+    let latestWatches = {};
+    runApplyStep('visited read for undo', () => {
+      latestVisited = readLatestVisited();
+    });
+    runApplyStep('managed watches read for undo', () => {
+      latestWatches = readLatestManagedWatches();
+    });
     const latest = Object.entries(latestVisited)
       .sort((a, b) => (Date.parse(b[1].lastAt) || 0) - (Date.parse(a[1].lastAt) || 0))[0];
     if (!latest) return false;
@@ -6590,70 +8653,23 @@
     delete latestWatches[sn];
     visited = latestVisited;
     managedWatches = latestWatches;
-    gm.set(KEYS.visited, visited);
-    gm.set(KEYS.managed, managedWatches);
+    runApplyStep('visited persistence after undo', () => gm.set(KEYS.visited, visited));
+    runApplyStep('managed watches persistence after undo', () => gm.set(KEYS.managed, managedWatches));
     scheduleApply();
-    renderWidget();
+    runApplyStep('access widget undo render', renderWidget);
     return true;
   }
   function clearAll() {
-    visited = {};
-    managedWatches = {};
-    saveVisited();
-    saveManagedWatches();
+    runApplyStep('clear visited memory', () => {
+      visited = {};
+    });
+    runApplyStep('clear managed watches memory', () => {
+      managedWatches = {};
+    });
+    runApplyStep('clear visited persistence', saveVisited);
+    runApplyStep('clear managed watches persistence', saveManagedWatches);
     scheduleApply();
-    renderWidget();
-  }
-
-  function chinaDateClock(now = new Date()) {
-    try {
-      const parts = new Intl.DateTimeFormat('en-GB', {
-        timeZone: CHINA_TIME_ZONE,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false
-      }).formatToParts(now);
-      const value = type => Number(parts.find(part => part.type === type)?.value);
-      const year = value('year');
-      const month = value('month');
-      const day = value('day');
-      const hour = value('hour');
-      const minute = value('minute');
-      if ([year, month, day, hour, minute].every(Number.isFinite)) {
-        return {
-          dateKey: year + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0'),
-          minutes: hour * 60 + minute
-        };
-      }
-    } catch {}
-
-    return {
-      dateKey: now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0'),
-      minutes: now.getHours() * 60 + now.getMinutes()
-    };
-  }
-
-  function checkDailyAccessMarkerClear() {
-    if (!FEATURE_FLAGS.accessMarker) return;
-    const clock = chinaDateClock();
-    if (clock.minutes < ACCESS_MARKER_AUTO_CLEAR_HOUR * 60 + ACCESS_MARKER_AUTO_CLEAR_MINUTE) return;
-
-    const lastClearedDate = String(gm.get(KEYS.autoClearDate, '') || '');
-    if (lastClearedDate === clock.dateKey) return;
-
-    // Persist the run date first so several open tabs cannot repeatedly erase a
-    // marker created immediately after 08:30.
-    gm.set(KEYS.autoClearDate, clock.dateKey);
-    clearAll();
-  }
-
-  function startDailyAccessMarkerClear() {
-    if (!FEATURE_FLAGS.accessMarker || accessMarkerAutoClearTimer) return;
-    window.setTimeout(checkDailyAccessMarkerClear, 800);
-    accessMarkerAutoClearTimer = window.setInterval(checkDailyAccessMarkerClear, ACCESS_MARKER_AUTO_CLEAR_CHECK_MS);
+    runApplyStep('access widget clear render', renderWidget);
   }
 
   function resetClearButton() {
@@ -6941,7 +8957,7 @@
       </div>
     `;
     document.body.append(widgetHost);
-    bindWidgetEvents();
+    runApplyStep('access widget events binding', bindWidgetEvents);
   }
 
   function bindWidgetEvents() {
@@ -6949,53 +8965,77 @@
     const panel = widgetShadow.getElementById('panel');
     const launcher = widgetShadow.getElementById('launcher');
     const abnormalJump = widgetShadow.getElementById('abnormalJump');
+    const closeButton = widgetShadow.getElementById('closeButton');
+    const undoButton = widgetShadow.getElementById('undoButton');
+    const clearButton = widgetShadow.getElementById('clearButton');
 
-    abnormalJump.addEventListener('click', (event) => {
+    const bindClick = (label, element, handler) => {
+      if (!element) return;
+      runApplyStep(label, () => element.addEventListener('click', handler));
+    };
+
+    bindClick('abnormal jump button binding', abnormalJump, (event) => {
       event.stopPropagation();
-      requestAbnormalJump();
+      runApplyStep('abnormal jump button click', requestAbnormalJump);
     });
 
-    launcher.addEventListener('click', (event) => {
+    bindClick('access widget launcher binding', launcher, (event) => {
       event.stopPropagation();
-      panelOpen = !panelOpen;
-      renderWidget();
-    });
-
-    widgetShadow.getElementById('closeButton').addEventListener('click', (event) => {
-      event.stopPropagation();
-      panelOpen = false;
-      renderWidget();
-    });
-
-    for (const swatch of widgetShadow.querySelectorAll('.swatch')) {
-      swatch.addEventListener('click', (event) => {
-        event.stopPropagation();
-        setColor(swatch.dataset.color);
+      runApplyStep('access widget launcher click', () => {
+        panelOpen = !panelOpen;
+        renderWidget();
       });
-    }
-
-    widgetShadow.getElementById('undoButton').addEventListener('click', (event) => {
-      event.stopPropagation();
-      resetClearButton();
-      undoLatest();
     });
 
-    widgetShadow.getElementById('clearButton').addEventListener('click', (event) => {
+    bindClick('access widget close binding', closeButton, (event) => {
       event.stopPropagation();
-      const button = event.currentTarget;
-      if (!clearArmed) {
-        clearArmed = true;
-        button.textContent = tr('再点一次确认');
-        button.classList.add('armed');
-        clearTimer = window.setTimeout(resetClearButton, 3500);
-        return;
+      runApplyStep('access widget close click', () => {
+        panelOpen = false;
+        renderWidget();
+      });
+    });
+
+    runEachStepResult(
+      'access widget swatch binding',
+      widgetShadow.querySelectorAll('.swatch'),
+      (swatch, index) => {
+        bindClick('access widget swatch binding ' + (index + 1), swatch, (event) => {
+          event.stopPropagation();
+          runApplyStep('access widget swatch click', () => setColor(swatch.dataset.color));
+        });
       }
+    );
 
-      resetClearButton();
-      clearAll();
+    bindClick('access widget undo binding', undoButton, (event) => {
+      event.stopPropagation();
+      runApplyStep('access widget undo click', () => {
+        resetClearButton();
+        undoLatest();
+      });
     });
 
-    panel.addEventListener('click', (event) => event.stopPropagation());
+    bindClick('access widget clear binding', clearButton, (event) => {
+      event.stopPropagation();
+      runApplyStep('access widget clear click', () => {
+        const button = event.currentTarget;
+        if (!clearArmed) {
+          clearArmed = true;
+          button.textContent = tr('再点一次确认');
+          button.classList.add('armed');
+          clearTimer = window.setTimeout(() => {
+            runApplyStep('access widget clear confirmation timeout', resetClearButton);
+          }, 3500);
+          return;
+        }
+
+        resetClearButton();
+        clearAll();
+      });
+    });
+
+    if (panel) {
+      bindClick('access widget panel propagation binding', panel, (event) => event.stopPropagation());
+    }
   }
   function renderWidget() {
     if (!widgetShadow) return;
@@ -7042,28 +9082,64 @@
   }
 
   function syncWidgetVisibility() {
-    if (!FEATURE_FLAGS.accessMarker && !FEATURE_FLAGS.abnormalJump) {
-      if (widgetHost) widgetHost.remove();
-      widgetHost = null;
-      widgetShadow = null;
-      panelOpen = false;
+    let stackerModule = false;
+    let moduleKnown = false;
+    runApplyStep('widget module detection', () => {
+      stackerModule = Boolean(isStackerModule());
+      moduleKnown = true;
+    });
+    // A failed route probe is not evidence that the current page is another
+    // module. Keep the existing widget rather than removing it by accident.
+    if (!moduleKnown) return;
+
+    if (!stackerModule) {
+      runApplyStep('abnormal filter state reset', () => { abnormalFilterActive = false; });
+      runApplyStep('abnormal snapshot stop on module leave', stopAbnormalSnapshotRefresh);
+      runApplyStep('pending jump clear on module leave', () => writePendingJump(false));
+      runApplyStep('jump reset timer clear', () => {
+        if (jumpStateTimer) {
+          window.clearTimeout(jumpStateTimer);
+          jumpStateTimer = null;
+        }
+      });
+      runApplyStep('widget panel state reset', () => {
+        panelOpen = false;
+        forceWidgetVisible = false;
+      });
+      runApplyStep('widget host remove on module leave', () => {
+        if (widgetHost) widgetHost.remove();
+        widgetHost = null;
+        widgetShadow = null;
+      });
       return;
     }
 
-    // “异常列表”按钮按开关固定显示；访问标记面板只在设备列表页展示。
-    const markerToolsVisible = FEATURE_FLAGS.accessMarker
-      && (forceWidgetVisible || hasDeviceManageAction());
+    if (!FEATURE_FLAGS.accessMarker && !FEATURE_FLAGS.abnormalJump) {
+      runApplyStep('widget host remove when disabled', () => {
+        if (widgetHost) widgetHost.remove();
+        widgetHost = null;
+        widgetShadow = null;
+        panelOpen = false;
+      });
+      return;
+    }
+
+    // “访问标记”和“异常列表”在推料机模块内固定显示，
+    // 包括设备列表页和设备详情页；其他设备模块仍会提前移除控件。
+    const markerToolsVisible = FEATURE_FLAGS.accessMarker;
     const jumpVisible = FEATURE_FLAGS.abnormalJump;
-    createWidget();
+    runApplyStep('widget creation', createWidget);
     if (!widgetHost || !widgetShadow) return;
 
-    const launcher = widgetShadow.getElementById('launcher');
-    const abnormalJump = widgetShadow.getElementById('abnormalJump');
-    if (launcher) launcher.hidden = !markerToolsVisible;
-    if (abnormalJump) abnormalJump.hidden = !jumpVisible;
-    widgetHost.style.display = markerToolsVisible || jumpVisible ? 'block' : 'none';
-    if (!markerToolsVisible) panelOpen = false;
-    renderWidget();
+    runApplyStep('widget control visibility', () => {
+      const launcher = widgetShadow.getElementById('launcher');
+      const abnormalJump = widgetShadow.getElementById('abnormalJump');
+      if (launcher) launcher.hidden = !markerToolsVisible;
+      if (abnormalJump) abnormalJump.hidden = !jumpVisible;
+      widgetHost.style.display = markerToolsVisible || jumpVisible ? 'block' : 'none';
+      if (!markerToolsVisible) panelOpen = false;
+    });
+    runApplyStep('access widget visibility render', renderWidget);
   }
 
   function readDetailSnForActions() {
@@ -7097,10 +9173,14 @@
   }
 
   function removeLegacyDetailOpenPortButton() {
-    document.querySelectorAll('.sveav-detail-port-copy').forEach(button => button.remove());
+    runEachStepResult(
+      'legacy detail port button cleanup',
+      document.querySelectorAll('.sveav-detail-port-copy'),
+      button => button.remove()
+    );
   }
 
-  async function postAlarmActionApi(path, body) {
+  async function postAlarmActionApi(path, body, { rawEnvelope = false } = {}) {
     const token = readSessionToken();
     if (!token) throw new Error(tr('未找到登录凭证，请重新登录', 'Please sign in again; login credentials were not found'));
     const language = readSessionLanguage();
@@ -7126,7 +9206,10 @@
       if (code !== undefined && code !== null && Number(code) !== 0 && Number(code) !== 200) {
         throw new Error(payload?.msg || tr('接口返回失败', 'API request failed'));
       }
-      return payload && Object.prototype.hasOwnProperty.call(payload, 'data')
+      // Most alarm APIs put their useful object in data. The abnormal-device
+      // list is different: its count and rows are siblings on the response
+      // envelope, so callers that reconcile markers must opt into the raw body.
+      return !rawEnvelope && payload && Object.prototype.hasOwnProperty.call(payload, 'data')
         ? payload.data
         : payload;
     } catch (error) {
@@ -7247,43 +9330,97 @@
     }
   }
 
-  document.addEventListener('click', (event) => {
-    const target = event.target instanceof Element ? event.target : null;
-    const action = target && target.closest('button, a, [role="button"]');
-
-    if (isAbnormalFilterAction(action)) {
-      // “异常：N”是筛选/刷新按钮，不是开关。重复点击也必须保持标记启用。
-      abnormalFilterActive = true;
-      // The visible total can be stale while the site is switching filters.
-      // Refresh the complete SN snapshot immediately, then color only rows
-      // whose device management action was actually clicked.
+  function handleAbnormalFilterClick(action) {
+    if (!isStackerModule() || !isAbnormalFilterAction(action)) return false;
+    // “异常：N”是筛选/刷新按钮，不是开关。重复点击也必须保持标记启用。
+    abnormalFilterActive = true;
+    // The visible total can be stale while the site is switching filters.
+    // Refresh the complete SN snapshot immediately, then color only rows
+    // whose device management action was actually clicked.
+    runApplyStep('abnormal filter snapshot request', () => {
       requestAbnormalDeviceSnapshot({ force: true });
       scheduleAbnormalSnapshotRefresh();
-      scheduleApply();
-      renderWidget();
-      return;
+    });
+    runApplyStep('abnormal filter widget render', renderWidget);
+    return true;
+  }
+
+  function captureDeviceManageClickContext(action) {
+    if (!isStackerModule() || !isDeviceManageAction(action)) return null;
+    const actionRow = action.closest('tr[rowid]');
+    if (!actionRow) return null;
+    const sn = normalizeSn(actionRow.getAttribute('rowid'));
+    if (!isLikelySn(sn)) return null;
+    // The action row is already the correct device row. Prefer the first lookup
+    // because VXE may move the clicked button while it updates its DOM, then
+    // fall back to the original row so access marking survives that rebuild.
+    const deviceRow = findDeviceRowBySn(sn) || actionRow;
+    return { action, sn, deviceRow };
+  }
+
+  function captureMapClickSnapshot(context) {
+    if (!context) return;
+    rememberDeviceMapClick(context.sn, context.deviceRow);
+  }
+
+  function recordAccessMarkerClick(context) {
+    if (!context) return false;
+    let accessClickEligible = false;
+    const eligibilityResult = runApplyStepResult('access marker click eligibility', () => {
+      // 普通“所有设备”列表中的访问不记入异常标记；只有异常筛选列表才记录。
+      if (!isStackerModule() || !rowLooksAbnormal(context.deviceRow)) return false;
+      accessClickEligible = true;
+      return true;
+    });
+    if (!eligibilityResult.ok || !accessClickEligible) return false;
+
+    // A previous successful probe is still authoritative when a refresh is
+    // rebuilding the filter DOM. Only update the flag after a successful read.
+    if (!abnormalFilterActive) {
+      const detectionResult = runApplyStepResult(
+        'access marker click filter detection',
+        detectAbnormalFilterFromPage
+      );
+      if (!detectionResult.ok || !detectionResult.value) return false;
+      abnormalFilterActive = true;
     }
 
-    if (!isDeviceManageAction(action)) return;
+    return runApplyStepResult(
+      'access marker click record',
+      () => markVisited(context.sn, context.action)
+    ).ok;
+  }
 
-    const actionRow = action.closest('tr[rowid]');
-    if (!actionRow) return;
+  runApplyStep('global click listener registration', () => {
+    document.addEventListener('click', (event) => {
+      let action = null;
+      const targetResult = runApplyStepResult('click target resolution', () => {
+        const target = event.target instanceof Element ? event.target : null;
+        action = target && target.closest('button, a, [role="button"]');
+        return action;
+      });
+      if (!targetResult.ok || !action) return;
 
-    const sn = normalizeSn(actionRow.getAttribute('rowid'));
-    if (!isLikelySn(sn)) return;
+      // Each feature owns its own result. An abnormal-filter error cannot stop
+      // device-management handling, and a map-snapshot error cannot stop access
+      // marking for the same click.
+      const filterClickResult = runApplyStepResult(
+        'abnormal filter click',
+        () => handleAbnormalFilterClick(action)
+      );
+      if (filterClickResult.ok && filterClickResult.value === true) scheduleApply();
 
-    const deviceRow = findDeviceRowBySn(sn);
-    if (!deviceRow) return;
+      const manageContextResult = runApplyStepResult(
+        'device management click context',
+        () => captureDeviceManageClickContext(action)
+      );
+      if (!manageContextResult.ok || !manageContextResult.value) return;
 
-    // 国家信息只在真实点击“设备管理”时捕获；地图名称和节点数字由详情
-    // iframe 加载后补全。这个动作独立于异常列表着色。
-    rememberDeviceMapClick(sn, deviceRow);
-
-    // 普通“所有设备”列表中的访问不记入异常标记；只有异常筛选列表才记录。
-    if (!abnormalFilterActive || !rowLooksAbnormal(deviceRow)) return;
-
-    markVisited(sn, action);
-  }, true);
+      const manageContext = manageContextResult.value;
+      runApplyStep('map click snapshot', () => captureMapClickSnapshot(manageContext));
+      runApplyStep('access marker click', () => recordAccessMarkerClick(manageContext));
+    }, true);
+  });
 
   gm.addStyle(`
     html tr.sveav-sn-visited,
@@ -7550,6 +9687,11 @@
       display: grid;
       gap: 3px;
       min-width: 0;
+      scrollbar-gutter: stable;
+    }
+    html .sveav-fault-column-content:focus-visible {
+      outline: 2px solid rgba(40, 126, 178, .42);
+      outline-offset: -2px;
     }
     html .sveav-fault-column-message {
       display: flex;
@@ -7591,6 +9733,29 @@
       border-radius: 999px;
       background: rgba(92, 132, 160, .38);
     }
+    html .sveav-repair-column {
+      grid-template-rows: auto minmax(0, 1fr);
+      align-content: stretch;
+      overflow: hidden;
+    }
+    html .sveav-repair-column .sveav-fault-column-content {
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      align-content: start;
+      grid-auto-rows: max-content;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(92, 132, 160, .45) transparent;
+      overscroll-behavior: contain;
+    }
+    html .sveav-repair-column .sveav-fault-column-content::-webkit-scrollbar {
+      width: 5px;
+    }
+    html .sveav-repair-column .sveav-fault-column-content::-webkit-scrollbar-thumb {
+      border-radius: 999px;
+      background: rgba(92, 132, 160, .38);
+    }
+
     html .sveav-operation-column {
       grid-template-rows: auto minmax(0, 1fr);
       align-content: stretch;
@@ -8171,7 +10336,7 @@
     }
     html .sveav-video-metrics {
       position: absolute;
-      z-index: 2147483000;
+      z-index: 10;
       display: inline-flex;
       align-items: center;
       gap: 6px;
@@ -8194,8 +10359,8 @@
       box-shadow: 0 2px 8px rgba(30, 64, 175, .08);
     }
     html .sveav-video-metrics-status {
-      flex: 0 0 82px;
-      width: 82px;
+      flex: 0 0 90px;
+      width: 90px;
       padding: 1px 7px;
       overflow: hidden;
       border-radius: 999px;
@@ -8255,89 +10420,219 @@
     html .sveav-video-metrics-value.sveav-latency-red { color: #dc2626; }
   `);
 
-  const observer = new MutationObserver(records => {
-    const onlyMapSummaryChanges = records.every(record => {
-      const target = record.target.nodeType === Node.ELEMENT_NODE
-        ? record.target
-        : record.target.parentElement;
-      if (target && target.closest && target.closest('.sveav-map-summary')) return true;
-      const changedElements = [...record.addedNodes, ...record.removedNodes]
-        .filter(node => node.nodeType === Node.ELEMENT_NODE);
-      return changedElements.length > 0 &&
-        changedElements.every(node => node.matches('.sveav-map-summary'));
-    });
-    if (!onlyMapSummaryChanges) scheduleApply();
-  });
-  observer.observe(document.documentElement, {
-    childList: true,
-    subtree: true,
-    characterData: true,
-    attributes: true,
-    attributeFilter: ['rowid', 'class', 'style', 'hidden']
-  });
+  const SCRIPT_OWNED_SELECTOR = [
+    '[class*="sveav-"]',
+    '#sveav-video-metrics',
+    '#sveav-sn-marker-widget',
+    '#uop-web-terminal-v2'
+  ].join(',');
+  const OWN_MARKER_CLASS_PATTERN = /(?:^|\s)(?:sveav-sn-visited|sveav-marker-mode-background|sveav-marker-mode-font)(?:\s|$)/;
 
-  window.addEventListener('popstate', () => scheduleApply());
-  window.addEventListener('hashchange', () => scheduleApply());
-  window.addEventListener('resize', () => {
-    repositionVideoMetricsPanelNow();
-    scheduleApply();
-  }, { passive: true });
-  document.addEventListener('scroll', () => {
-    // The metrics panel is inside the same positioned container as the camera
-    // controls, so native scrolling moves both together. Keep only the normal
-    // table reconciliation here; never recalculate the panel from the viewport.
-    scheduleApply();
-  }, true);
-  gm.addValueChangeListener(KEYS.visited, (_name, _oldValue, newValue) => {
-    visited = normalizeVisited(newValue);
-    scheduleApply();
-    renderWidget();
-  });
-
-  gm.addValueChangeListener(KEYS.settings, (_name, _oldValue, newValue) => {
-    settings = normalizeSettings(newValue);
-    applyPalette();
-    scheduleApply();
-    renderWidget();
-  });
-
-  gm.addValueChangeListener(KEYS.managed, (_name, _oldValue, newValue) => {
-    managedWatches = normalizeManagedWatches(newValue);
-    scheduleApply();
-  });
-
-  gm.addValueChangeListener(KEYS.mapSummaries, (_name, _oldValue, newValue) => {
-    mapSummaries = normalizeMapSummaries(newValue);
-    scheduleApply();
-  });
-
-  gm.addValueChangeListener(KEYS.pendingMapSummary, (_name, _oldValue, newValue) => {
-    pendingMapSummary = normalizePendingMapSummary(newValue);
-    scheduleApply();
-  });
-
-  gm.addValueChangeListener(KEYS.networkLatencies, (_name, _oldValue, newValue) => {
-    networkLatencies = normalizeNetworkLatencies(newValue);
-    scheduleApply();
-  });
-
-
-  abnormalFilterActive = detectAbnormalFilterFromPage();
-  applyAllMarks();
-  startDailyAccessMarkerClear();
-
-  // Recalculate FPS, silence state, frame gaps and vehicle network latency even
-  // when the stream stops producing src mutations. This timer also continues
-  // while the video image is absent, so the metrics bar remains visible.
-  if (FEATURE_FLAGS.videoMetrics) {
-    window.setInterval(() => {
-      updateVideoMetricsDisplay();
-    }, VIDEO_METRICS_REFRESH_MS);
+  function mutationTargetElement(record) {
+    const target = record.target;
+    if (!target) return null;
+    return target.nodeType === Node.ELEMENT_NODE ? target : target.parentElement;
   }
 
-  if (FEATURE_FLAGS.abnormalJump && readPendingJump()) {
+  function isOwnedMutationNode(node) {
+    if (!node) return false;
+    const element = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+    return Boolean(element && element.closest && element.closest(SCRIPT_OWNED_SELECTOR));
+  }
+
+  function isOwnEnhancementMutation(record) {
+    const target = mutationTargetElement(record);
+    if (target && target.closest && target.closest(SCRIPT_OWNED_SELECTOR)) return true;
+
+    // Marker classes are applied to native table rows/cells. Skip only the
+    // class transition owned by this script; ordinary platform class changes
+    // on an already marked row must still reach scheduleApply().
+    if (record.type === 'attributes' && record.attributeName === 'class' && target) {
+      const oldClass = String(record.oldValue || '');
+      const currentClass = String(target.getAttribute('class') || '');
+      const hadMarkerClass = OWN_MARKER_CLASS_PATTERN.test(oldClass);
+      const hasMarkerClass = OWN_MARKER_CLASS_PATTERN.test(currentClass);
+      if (hadMarkerClass !== hasMarkerClass) return true;
+    }
+
+    const changedNodes = [...record.addedNodes, ...record.removedNodes];
+    if (!changedNodes.length) return false;
+    return changedNodes.every(isOwnedMutationNode);
+  }
+
+  let observer = null;
+  const observerCreationResult = runApplyStepResult('mutation observer creation', () => new MutationObserver(records => {
+    let onlyOwnEnhancementChanges = false;
+    runApplyStep('mutation classification', () => {
+      onlyOwnEnhancementChanges = records.every(isOwnEnhancementMutation);
+    });
+
+    // Video cleanup has its own boundary. Native page mutations always reach
+    // scheduleApply(), even if video-state detection fails.
+    if (!onlyOwnEnhancementChanges) {
+      runApplyStep('video metrics mutation cleanup', () => {
+        if (!isRemoteControlLiveViewActive()) clearVideoMetricsOutsideLiveView();
+      });
+      scheduleApply();
+    }
+  }));
+  if (observerCreationResult.ok) observer = observerCreationResult.value;
+  runApplyStep('mutation observer initialization', () => {
+    if (!observer) return;
+    observer.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeOldValue: true,
+      attributeFilter: ['rowid', 'class', 'style', 'hidden']
+    });
+  });
+
+  function cleanupRouteOwnedUi() {
+    runApplyStep('inline alarm video route cleanup', closeInlineAlarmVideo);
+    runApplyStep('inline alarm location route cleanup', closeInlineAlarmLocation);
+    runApplyStep('video metrics route cleanup', clearVideoMetricsOutsideLiveView);
+  }
+
+  function handleRouteChangeForFeatures() {
+    cleanupRouteOwnedUi();
+    scheduleApply();
+  }
+  runApplyStep('popstate listener registration', () => {
+    window.addEventListener('popstate', handleRouteChangeForFeatures);
+  });
+  runApplyStep('hashchange listener registration', () => {
+    window.addEventListener('hashchange', handleRouteChangeForFeatures);
+  });
+
+  runApplyStep('visibilitychange listener registration', () => {
+    document.addEventListener('visibilitychange', () => {
+      let shouldScheduleApply = false;
+      runApplyStep('video metrics visibility handling', () => {
+        if (document.visibilityState !== 'visible') {
+          clearVideoMetricsOutsideLiveView();
+        } else {
+          shouldScheduleApply = true;
+        }
+      });
+      if (shouldScheduleApply) scheduleApply();
+    });
+  });
+
+  runApplyStep('pointerdown listener registration', () => {
+    document.addEventListener('pointerdown', event => {
+      let handledTabClick = false;
+      runApplyStep('video metrics tab click', () => {
+        const target = event.target instanceof Element ? event.target : null;
+        const tab = target && target.closest('.tab-item');
+        if (!tab) return;
+        handledTabClick = true;
+
+        if (nativeTextMatches(compactText(tab), NATIVE_LABELS.remoteControl)) {
+          videoMetricsSuppressedByTabClick = false;
+          videoMetricsSuppressedHref = '';
+          return;
+        }
+
+        videoMetricsSuppressedByTabClick = true;
+        videoMetricsSuppressedHref = location.href;
+        clearVideoMetricsOutsideLiveView();
+      });
+      if (handledTabClick) scheduleApply();
+    }, true);
+  });
+
+  runApplyStep('resize listener registration', () => {
+    window.addEventListener('resize', () => {
+      runApplyStep('video metrics resize position', repositionVideoMetricsPanelNow);
+      scheduleApply();
+    }, { passive: true });
+  });
+
+  runApplyStep('scroll listener registration', () => {
+    document.addEventListener('scroll', () => {
+      // The metrics panel is inside the same positioned container as the camera
+      // controls, so native scrolling moves both together. Keep only the normal
+      // table reconciliation here; never recalculate the panel from the viewport.
+      scheduleApply();
+    }, true);
+  });
+  runApplyStep('visited storage listener registration', () => {
+    gm.addValueChangeListener(KEYS.visited, (_name, _oldValue, newValue) => {
+      runApplyStep('visited storage update', () => {
+        visited = normalizeVisited(newValue);
+      });
+      scheduleApply();
+      runApplyStep('access widget storage render', renderWidget);
+    });
+  });
+
+  runApplyStep('settings storage listener registration', () => {
+    gm.addValueChangeListener(KEYS.settings, (_name, _oldValue, newValue) => {
+      runApplyStep('settings storage update', () => {
+        settings = normalizeSettings(newValue);
+      });
+      runApplyStep('marker palette storage update', applyPalette);
+      scheduleApply();
+      runApplyStep('access widget settings render', renderWidget);
+    });
+  });
+
+  runApplyStep('managed watches storage listener registration', () => {
+    gm.addValueChangeListener(KEYS.managed, (_name, _oldValue, newValue) => {
+      runApplyStep('managed watches storage update', () => {
+        managedWatches = normalizeManagedWatches(newValue);
+      });
+      scheduleApply();
+    });
+  });
+
+  runApplyStep('map summaries storage listener registration', () => {
+    gm.addValueChangeListener(KEYS.mapSummaries, (_name, _oldValue, newValue) => {
+      runApplyStep('map summaries storage update', () => {
+        mapSummaries = normalizeMapSummaries(newValue);
+      });
+      scheduleApply();
+    });
+  });
+
+  runApplyStep('pending map summary storage listener registration', () => {
+    gm.addValueChangeListener(KEYS.pendingMapSummary, (_name, _oldValue, newValue) => {
+      runApplyStep('pending map summary storage update', () => {
+        pendingMapSummary = normalizePendingMapSummary(newValue);
+      });
+      scheduleApply();
+    });
+  });
+
+  runApplyStep('network latency storage listener registration', () => {
+    gm.addValueChangeListener(KEYS.networkLatencies, (_name, _oldValue, newValue) => {
+      runApplyStep('network latency storage update', () => {
+        networkLatencies = normalizeNetworkLatencies(newValue);
+      });
+      scheduleApply();
+    });
+  });
+
+  runApplyStep('abnormal filter initialization', () => {
+    abnormalFilterActive = detectAbnormalFilterFromPage();
+  });
+  runApplyStep('initial apply', applyAllMarks);
+
+  let pendingAbnormalJump = false;
+  runApplyStep('abnormal jump pending read', () => {
+    pendingAbnormalJump = Boolean(
+      FEATURE_FLAGS.abnormalJump &&
+      isStackerModule() &&
+      readPendingJump()
+    );
+  });
+  if (pendingAbnormalJump) {
     window.setTimeout(() => {
-      if (readPendingJump()) requestAbnormalJump();
+      runApplyStep('abnormal jump restore', () => {
+        if (readPendingJump()) requestAbnormalJump();
+      });
     }, 0);
   }
 
@@ -33564,14 +35859,19 @@
   // ===== END EMBEDDED UOP WEB TERMINAL V2 =====
   }
 
+  function initializePluginSafely() {
+    try {
+      initializePlugin();
+    } catch (error) {
+      // Even an unexpected bootstrap error is reported as one plugin failure
+      // instead of escaping into the host page as an uncaught exception.
+      console.error('[SVEAV] plugin initialization failed', error);
+    }
+  }
+
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initializePlugin, { once: true });
+    document.addEventListener('DOMContentLoaded', initializePluginSafely, { once: true });
   } else {
-    initializePlugin();
+    initializePluginSafely();
   }
 })();
-
-
-
-
-

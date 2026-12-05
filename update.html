@@ -40,25 +40,24 @@
   <main>
     <div class="eyebrow">SVEAVERKEN USERSCRIPT</div>
     <h1>斯维垦 SN 访问标记脚本</h1>
-    <div class="version">本地可更新版本：v1.1.2</div>
+    <div class="version">本地可更新版本：v1.1.53</div>
     <p>插件界面现在只提供中文和英文，按 UOP 当前语言自动选择。</p>
-    <a class="install" href="sveaverken-sn-marker.user.js?v=1.1.2">安装 / 更新到 v1.1.2</a>
+    <a class="install" href="sveaverken-sn-marker.user.js?v=1.1.53">安装 / 更新到 v1.1.53</a>
 
     <div class="notice">
-      <strong>v1.1.2：</strong><br>设备访问标记每天中国时间 08:30 自动清除；在设备详情点击“异常列表”时，先返回设备列表再点击“异常：N”快速刷新。<br>
-      “接收正常 / 帧率 / 到帧间隔 / 网络延迟”面板现在只在“远程控制”页显示和运行，切到推粪机、吸粪机、网关等其他菜单会自动停止。
+      <strong>v1.1.53：</strong><br>修复进入推料机设备详情页后“访问标记”面板入口消失的问题；设备列表、设备详情及异常列表快捷入口统一保留，推粪机等其他模块仍不显示。<br><br><strong>v1.1.52：</strong><br>修复任务管理主任务表路径名称重复嵌套；<code>std3(verst van voerhek)</code> 不再显示为 <code>std3(std3(verst van voerhek))</code>，远程控制地图摘要、下拉框和每日任务清单不受影响。<br><br><strong>v1.1.51：</strong><br>视频自动重连改为独立计时与独立帧状态；异常、维保、操作三列分别计算高度和滚动区。<br><br><strong>v1.1.50：</strong><br>完成全局功能隔离审计，各增强功能逐项容错，单个节点或数据项异常不会中断其他功能。<br><br><strong>v1.1.49：</strong><br>访问标记、记录渲染、指标清理和主调度入口增加独立异常边界。<br><br><strong>v1.1.48：</strong><br>进一步拆分页面级事件、点击处理与存储监听，各增强功能独立初始化、清理和异常隔离。<br><br>      <strong>v1.1.47：</strong><br>统一各增强功能的独立清理与异常隔离；修复切换设备时记录面板可能残留上一台设备、切到其他页面后地图摘要仅隐藏未移除，以及异常表加载或短暂空行期间误清访问标记的问题。<br><br><strong>v1.1.46：</strong><br>修复地图摘要把平台加载占位符“-”保存为有效快照的问题；地图摘要使用独立名称校验，只有真实地图名称出现后才锁定本次进入设备的快照，任务管理、原生地图字段和下拉框逻辑不受影响。<br><br><strong>v1.1.45：</strong><br>任务管理主任务表的“路径名称”显示为路径代码与自定义名称的组合，例如 <code>std1(OK)</code>；下方每日任务清单保持平台原值不变。<br><br><strong>v1.1.44：</strong><br>地图摘要只在进入设备时记录一次快照，之后切换节点、切换地图、切换页面或重新渲染都不会实时覆盖；退出后再次点击“设备管理”才重新采集。<br><br><strong>v1.1.43：</strong><br>降低指标栏层级，弹窗遮罩出现时指标栏会跟随页面一起变暗，不再浮在遮罩上方。<br><br><strong>v1.1.42：</strong><br>修复异常列表访问标记残留。完整异常列表刷新后，如果已访问设备不再出现在异常列表中，会同时清除行颜色和本地访问记录；只保护真实可见的当前异常行，不再被 VXE 隐藏缓存行误保护。<br><br><strong>v1.1.41：</strong><br>将“接收正常 / 帧率 / 到帧间隔 / 网络延迟”指标栏放到“行走速度控制”标题右侧的空白处，与标题行对齐，不再放到实时日志下方或方向盘上方。<br><br><strong>v1.1.40：</strong><br>曾尝试把指标栏移到右侧独立控制栏；该位置不符合页面使用习惯，已在 v1.1.41 修正。<br><br><strong>v1.1.39：</strong><br>地图名称统一显示为路径代码加自定义名称，例如 <code>std2(middenafstand)</code>；远程控制、顶部摘要、地图下拉框和任务管理都不再追加 <code>路径：std3</code> 或金色路径胶囊。<br><br><strong>v1.1.38：</strong><br>增强远程控制“地图名称”下拉框路径识别，直接扫描当前可见选项；打开下拉框后会稳定显示如 <code>2-3_100 cm（路径：std3）</code> 的后缀，选项真实值不变。<br><br><strong>v1.1.37：</strong><br>修复远程控制地图下拉框在尚未选择地图时不显示路径名称的问题；打开下拉框后会显示如 <code>4-5_120 cm（路径：std3）</code> 的后缀，选项真实值保持不变。<br><br><strong>v1.1.36：</strong><br>恢复 v1.1.21 已验证可滚动的列高度算法，移除 v1.1.33 的三列强制等高重排；异常与操作记录恢复原生滚动。<br><br><strong>v1.1.29：</strong><br>记录区异常、维保、操作三列每列最多显示前 5 条，其余记录在各自内容区向下滚动；继续保证空异常列表时操作记录完整可见。<br><br><strong>v1.1.28：</strong><br>修复“最近 10 条设备异常”为空时操作记录被压缩、第一行被裁切的问题；异常、维保、操作三列采用一致高度并顶部对齐，内容区独立滚动，切换设备或页面后不会残留旧高度。<br><br><strong>v1.1.27：</strong><br>将底部“紧急停止”按钮右侧作为补光灯控件的新位置，避免遮挡顶部“接收正常 / 帧率 / 网络延迟”指标栏；切换页面和设备时继续自动清理，不会残留或重复。<br><br><strong>v1.1.26：</strong><br>进一步缩小设备详情页原生“地图名称”后的路径胶囊，字号调整为 <code>10px</code>、内边距收紧为 <code>4px</code>；上方“作业路径”摘要尺寸保持不变。<br><br><strong>v1.1.25：</strong><br>缩小设备详情页原生“地图名称”后的路径胶囊，字号调整为 <code>11px</code> 并收紧内边距，避免比上方摘要显得过大。<br><br><strong>v1.1.24：</strong><br>设备详情页原生“地图名称”字段也追加路径名称胶囊（如 <code>std1</code>），与“作业路径”摘要样式一致；路径名称和地图名称相同时仍不重复显示。<br><br><strong>v1.1.23：</strong><br>修复推粪机网络延迟无内容：改用推粪机专用详情接口读取 <code>localNetworkDelay</code>，不再误用推料机通用接口；指标栏继续每 5 秒刷新。<br><br><strong>v1.1.22：</strong><br>修正推粪机指标栏定位：从外层 <code>.camera</code> 控制区域识别“高速”按钮，指标栏现在稳定显示在“高速”按钮右侧；保留 v1.1.21 的节点即时记录修复。<br><br><strong>v1.1.21：</strong><br>“接收正常 / 帧率 / 到帧间隔 / 网络延迟”指标栏调整到“高速”按钮右侧；修复推粪机节点记录不生效，选择节点并点击“确定”后立即写入记录，切换页面再返回仍可恢复。<br><br><strong>v1.1.19：</strong><br>地图摘要与“接收正常 / 帧率 / 到帧间隔 / 网络延迟”指标扩展到推粪机 <code>/fecalPusher</code> 远程控制页；切换任务、路径、设备、参数、视频、记录或地图管理页后立即隐藏，返回远程控制后恢复。访问标记、异常列表快捷入口和返回箭头仍仅限推料机。<br><br><strong>v1.1.17：</strong><br>当路径名称与地图名称相同时，地图摘要和下拉选项不再重复显示路径名称；名称不同的路径继续显示。内部选择值与接口匹配值保持不变。<br><br><strong>v1.1.16：</strong><br>地图名称展示去掉前面的路径编码，例如 <code>std23 replacement</code> 显示为 <code>replacement</code>；增强摘要、平台原生地图字段、地图下拉选项和告警位置同步生效，内部选择值与接口匹配仍使用完整名称。<br><br><strong>v1.1.15：</strong><br>地图下拉框即使当前仍显示“请选择地图”，也会为 <code>abn1d / std1 / abn1a</code> 等选项追加琥珀色路径胶囊；摘要保留路径值并去掉“路径：”标签，便于和地图名称区分。<br><br><strong>v1.1.11：</strong><br>远程控制页摘要改为 <code>地图名称｜节点：N｜路径名称</code>，例如 <code>Kühe - weit｜节点：3｜abn1a</code>；地图名称下拉框同步显示路径类型，例如 <code>Kühe - weit（abn1a）</code>。路径类型来自当前设备路径接口中 <code>customName → mapName</code> 的动态映射，选项值保持不变。<br><br><strong>v1.1.10：</strong><br>远程控制页地图摘要会在平台当前显示的地图名称后追加路径管理中的“路径名称”，例如 <code>Kühe - weit / abn1a</code>；路径数据异步获取，不切换页面、不刷新整页，且仅在推料机 <code>/visionpush</code> 显示。<br><br><strong>v1.1.9：</strong><br>视频断流后的自动重连调整为最多 20 次，每次连接最多等待 7 秒，失败后等待 10 秒；最长约 5 分 38 秒后停止，不再无限重连。收到新画面后重试计数清零。<br><br><strong>v1.1.8：</strong><br>视频断流后在原画面位置直接续接视频 WebSocket，不切换页面、镜头模式或刷新整页，并引入有限重试，避免无限重连。<br><br><strong>v1.1.7：</strong><br>改为捕获原页面视频 WebSocket，在原画面位置直接接收新帧；不再通过切换“任务管理”和“远程控制”来刷新画面。<br><br><strong>v1.1.5：</strong><br>访问标记、“异常：N”快捷入口、异常列表跳转、详情页返回箭头及“接收正常 / 帧率 / 到帧间隔 / 网络延迟”指标条仅限推料机 <code>/visionpush</code>。切换到推粪机、吸粪机或其他页面时，控件立即移除，相关接口请求、异常轮询和视频自动重连同步停止。
     </div>
 
     <h2>功能开关</h2>
     <table class="flags">
       <thead><tr><th>开关</th><th>默认</th><th>控制的功能</th></tr></thead>
       <tbody>
-        <tr><td><code>accessMarker</code></td><td class="status-on">true</td><td>异常设备访问标记、整行颜色、访问面板与访问记录</td></tr>
-        <tr><td><code>abnormalJump</code></td><td class="status-on">true</td><td>右下角“异常列表”快捷跳转</td></tr>
-        <tr><td><code>mapSummary</code></td><td class="status-on">true</td><td>地图名称、节点和所在国家摘要</td></tr>
-        <tr><td><code>networkLatency</code></td><td class="status-on">true</td><td>视频质量栏内的车机网络延迟（每 5 秒刷新）</td></tr>
-        <tr><td><code>videoMetrics</code></td><td class="status-on">true</td><td>远程控制实时画面质量、紧邻“紧急停止”定位与 FPS 变色</td></tr>
-        <tr><td><code>videoAutoRecovery</code></td><td class="status-on">true</td><td>无画面时直接重连视频 WebSocket 并刷新接收画面，不切换镜头模式或页面</td></tr>
+        <tr><td><code>accessMarker</code></td><td class="status-on">true</td><td>异常设备访问标记、整行颜色、访问面板与访问记录（仅推料机）</td></tr>
+        <tr><td><code>abnormalJump</code></td><td class="status-on">true</td><td>右下角“异常列表”快捷跳转及详情页返回箭头（仅推料机）</td></tr>
+        <tr><td><code>mapSummary</code></td><td class="status-on">true</td><td>远程控制页地图名称及下拉路径类型、节点和所在国家摘要（推料机、推粪机）</td></tr>
+        <tr><td><code>networkLatency</code></td><td class="status-on">true</td><td>推料机、推粪机视频质量栏内的车机网络延迟（每 5 秒刷新）</td></tr>
+        <tr><td><code>videoMetrics</code></td><td class="status-on">true</td><td>推料机、推粪机远程控制实时画面质量、位于“行走速度控制”标题右侧与 FPS 变色</td></tr>
+        <tr><td><code>videoAutoRecovery</code></td><td class="status-on">true</td><td>推料机、推粪机画面中断时直接续接视频 WebSocket；最多 20 次，单次超时 7 秒，失败间隔 10 秒，最长约 5 分 38 秒后停止</td></tr>
         <tr><td><code>fillLight</code></td><td class="status-on">true</td><td>补光灯快捷开关</td></tr>
         <tr><td><code>abnormalRecords</code></td><td class="status-on">true</td><td>最近 10 条设备异常及接口读取</td></tr>
         <tr><td><code>repairRecords</code></td><td class="status-on">true</td><td>维保记录及接口读取</td></tr>
@@ -71,7 +70,7 @@
 
     <h2>当前改动</h2>
     <div class="notice">
-      访问标记只给真正点击过“设备管理”的异常设备整行着色。设备是否消失由完整异常列表判断，不再用当前页 DOM 推断；翻页、多个标签页和接口短暂失败都不会误清记录。篡改猴菜单中不再注册额外命令，所有操作继续使用页面内控件。
+      访问标记只给真正点击过“设备管理”的异常设备整行着色。设备是否消失由完整异常列表判断，不再用当前页 DOM 推断；翻页、多个标签页和接口短暂失败都不会误清记录。<br>访问标记、异常快捷入口和异常列表跳转仍仅限推料机；地图摘要与视频指标同时支持推料机和推粪机，但只在各自远程控制页显示。切换到其他 Tab 或其他设备模块时不加载这些控件，也不运行相关轮询、接口请求或视频自动重连。<br>视频断流重连采用有限重试：最多 20 次，单次 7 秒超时，失败后等待 10 秒，最长约 5 分 38 秒后停止；收到新画面后计数清零。<br>地图摘要路径名来自当前 SN 的路径接口动态映射；地图名称若带 <code>std23</code> 这类路径前缀，界面只显示后面的名称，完整原文仍用于平台选项和接口匹配。下拉框仅改变显示文本，不修改平台选项值和保存内容。<br>进入设备后的地图名称、节点和所在国家只保存一次入口快照，之后即使节点、地图或页面发生变化也不实时更新；再次从设备列表点击“设备管理”进入时才重新记录。
     </div>
 
     <h2>修改方法</h2>
@@ -97,7 +96,7 @@
     </div>
 
     <ol>
-      <li>点击“安装 / 更新到 v1.1.2”。</li>
+      <li>点击“安装 / 更新到 v1.1.53”。</li>
       <li>在篡改猴安装页确认更新。</li>
       <li>切换 UOP 语言后刷新页面，插件界面将按中文 / 英文重新显示。</li>
       <li>需要关闭功能时，在脚本顶部修改对应开关，保存后刷新斯维垦页面。</li>
@@ -105,7 +104,7 @@
 
     <p class="rollback">
       如需回滚，可安装上一版：
-      <a href="sveaverken-sn-marker-v1.1.1.user.js">v1.1.1 备份脚本</a>。
+      <a href="sveaverken-sn-marker-v1.1.50.user.js">v1.1.50 备份脚本</a>。
     </p>
   </main>
 </body>
